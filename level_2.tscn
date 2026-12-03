@@ -13,15 +13,18 @@ wbc_count = 5
 plaque_count = 7
 clot_count = 6
 drifter_count = 6
-flow_speed = 130.0
-seed_value = 4242
 style = 1
 breathing = true
 breath_period = 4.5
-plasma_color = Color(0.64, 0.1, 0.14, 1)
-wall_color = Color(0.88, 0.66, 0.7, 1)
-wall_edge_color = Color(1, 0.8, 0.82, 1)
-rbc_color = Color(0.95, 0.3, 0.28, 0.55)
+flow_speed = 130.0
+seed_value = 4242
+plasma_color = Color(0.96, 0.6, 0.52, 1)
+plasma_edge_darken = 0.3
+plasma_center_lighten = 0.14
+wall_color = Color(0.86, 0.46, 0.4, 1)
+wall_edge_color = Color(0.55, 0.2, 0.22, 1)
+cell_color = Color(0.45, 0.75, 0.95, 1)
+vignette_color = Color(0.3, 0.05, 0.08, 0.45)
 
 [node name="Player" parent="." instance=ExtResource("2")]
 position = Vector2(150, 0)

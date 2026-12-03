@@ -1,18 +1,24 @@
 class_name BgLayer
 extends Node2D
-## One parallax layer of decoration drifting with the blood flow.
+## One parallax layer of decoration drifting with the flow.
 ## factor < 1 = far away (scrolls slower than the camera), factor > 1 = in front (scrolls faster).
+##  BLUR     soft bokeh blobs
+##  SPECK    tiny twinkling sparkles
+##  STREAK   thin flow lines
+##  OXYGEN   O2 molecules (lungs)
+##  CARTOON  a mix of flat, outlined cells: red cells, platelets, sparks, purple cells, germs, antibodies
+##  CLUSTER  bunches of air sacs on a stalk (lungs)
 
-enum Kind { RBC, BLUR, SPECK, STREAK, OXYGEN }
+enum Kind { BLUR, SPECK, STREAK, OXYGEN, CARTOON, CLUSTER }
 
-var kind := Kind.RBC
+var kind := Kind.CARTOON
 var factor := 1.0
 var speed := 60.0  # drift speed in px/s
 var level_length := 4500.0
 var spacing := 90.0  # roughly one item per this many pixels
 var size_min := 14.0
 var size_max := 26.0
-var color := Color(0.6, 0.1, 0.14, 0.5)
+var color := Color(1, 1, 1, 1)  # mainly supplies the alpha for CARTOON / CLUSTER
 var y_extent := 440.0
 var seed_value := 1
 
@@ -56,18 +62,10 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var half_w := get_viewport_rect().size.x * 0.5 + 150.0
 	for it in items:
-		if absf(it.x - factor * cam.x) > half_w + it.z:
+		if absf(it.x - factor * cam.x) > half_w + it.z * 2.5:
 			continue  # off screen
 		var p := Vector2(it.x, it.y)
 		match kind:
-			Kind.RBC:
-				# Tumbling biconcave disc: squash it as it rotates
-				var squash := 0.45 + 0.55 * absf(cos(it.w + time * 0.5))
-				draw_set_transform(p, it.w * 0.5 + sin(time * 0.3 + it.w) * 0.5, Vector2(1.0, squash))
-				draw_circle(Vector2.ZERO, it.z, color)
-				draw_circle(Vector2.ZERO, it.z * 0.55, color.darkened(0.3))
-				draw_arc(Vector2.ZERO, it.z * 0.85, PI * 1.1, PI * 1.7, 10, Color(1.0, 0.6, 0.6, color.a * 0.6), 2.0)
-				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			Kind.BLUR:
 				draw_circle(p, it.z, Color(color, color.a * 0.4))
 				draw_circle(p, it.z * 0.7, Color(color, color.a * 0.5))
@@ -83,3 +81,61 @@ func _draw() -> void:
 				draw_circle(q + Vector2(-it.z * 0.6, 0.0), it.z, color)
 				draw_circle(q + Vector2(it.z * 0.6, 0.0), it.z, color)
 				draw_circle(q + Vector2(-it.z * 0.9, -it.z * 0.3), it.z * 0.3, Color(1, 1, 1, color.a * 0.8))
+			Kind.CARTOON:
+				_draw_cartoon(p, it.z, it.w)
+			Kind.CLUSTER:
+				var a := color.a
+				AlveoliArt.draw_stalk(self, p, p + Vector2.from_angle(it.w * 3.0) * it.z * 1.8, it.z * 0.2, a)
+				draw_circle(p, it.z * 1.5, Color(0.9, 0.55, 0.5, a * 0.18))  # soft halo
+				AlveoliArt.draw_cluster(self, p, it.z, it.w, a)
+
+
+## Flat, outlined cartoon cells. Which one it is comes from the item's phase.
+func _draw_cartoon(p: Vector2, r: float, ph: float) -> void:
+	var a := color.a
+	var ol := Color(0.42, 0.08, 0.12, a)
+	var type := int(ph / TAU * 6.0) % 6
+	draw_set_transform(p, ph + time * (0.4 if type % 2 == 0 else -0.4), Vector2.ONE)
+	match type:
+		0:  # red blood cell
+			draw_circle(Vector2.ZERO, r + 2.0, ol)
+			draw_circle(Vector2.ZERO, r, Color(0.78, 0.16, 0.22, a))
+			draw_circle(Vector2.ZERO, r * 0.5, Color(0.6, 0.08, 0.15, a))
+			draw_circle(Vector2(-r * 0.45, -r * 0.45), r * 0.15, Color(1, 1, 1, a * 0.7))
+		1:  # platelet: a blue bone shape
+			for s in [-1.0, 1.0]:
+				draw_circle(Vector2(s * r * 0.7, 0.0), r * 0.5 + 2.0, ol)
+			draw_rect(Rect2(-r * 0.7, -r * 0.25 - 2.0, r * 1.4, r * 0.5 + 4.0), ol)
+			var blue := Color(0.45, 0.62, 0.88, a)
+			for s in [-1.0, 1.0]:
+				draw_circle(Vector2(s * r * 0.7, 0.0), r * 0.5, blue)
+			draw_rect(Rect2(-r * 0.7, -r * 0.25, r * 1.4, r * 0.5), blue)
+		2:  # yellow spark
+			var pts := PackedVector2Array()
+			for i in 8:
+				pts.append(Vector2.from_angle(i * TAU / 8.0) * (r if i % 2 == 0 else r * 0.4))
+			draw_colored_polygon(pts, Color(0.99, 0.86, 0.3, a))
+			pts.append(pts[0])
+			draw_polyline(pts, ol, 2.0)
+		3:  # purple cell with dots
+			draw_circle(Vector2.ZERO, r + 2.0, ol)
+			draw_circle(Vector2.ZERO, r, Color(0.62, 0.4, 0.78, a))
+			for i in 3:
+				draw_circle(Vector2.from_angle(i * 2.1) * r * 0.45, r * 0.18, Color(0.4, 0.22, 0.55, a))
+		4:  # spiky germ
+			for i in 10:
+				var d := Vector2.from_angle(i * TAU / 10.0)
+				draw_line(d * r * 0.7, d * r * 1.3, ol, 3.0)
+				draw_circle(d * r * 1.3, 3.0, Color(0.9, 0.3, 0.35, a))
+			draw_circle(Vector2.ZERO, r * 0.9, ol)
+			draw_circle(Vector2.ZERO, r * 0.78, Color(0.85, 0.2, 0.3, a))
+		5:  # blue Y-shaped antibody
+			for ang in [-PI / 2.0 - 0.6, -PI / 2.0 + 0.6, PI / 2.0]:
+				var tip := Vector2.from_angle(ang) * r
+				draw_line(Vector2.ZERO, tip, ol, 6.0)
+				draw_circle(tip, 4.0, ol)
+			for ang in [-PI / 2.0 - 0.6, -PI / 2.0 + 0.6, PI / 2.0]:
+				var tip := Vector2.from_angle(ang) * r
+				draw_line(Vector2.ZERO, tip, Color(0.5, 0.7, 0.95, a), 3.5)
+				draw_circle(tip, 2.5, Color(0.5, 0.7, 0.95, a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

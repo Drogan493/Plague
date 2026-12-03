@@ -1,25 +1,27 @@
 class_name Obstacle
 extends Node2D
 ## Solid things in the vessel you have to swim around.
-##  CLOT:    a static knot of blood cells, platelets and fibrin strands.
-##  PLAQUE:  a fatty lump growing out of the vessel wall (narrows the passage).
+##  CLOT:    a static knot of cells and strands (bloodstream: blood clot, lungs: sticky green mucus).
+##  PLAQUE:  something growing out of the wall (bloodstream: fatty plaque, lungs: a bunch of air sacs on a stalk).
 ##  DRIFTER: a clump of red blood cells carried along by the flow.
 ## Collision is simple circle push-out: see push_out(), used by the player, white blood cells and cells.
 
 enum Kind { CLOT, PLAQUE, DRIFTER }
 
 var kind := Kind.CLOT
-var lung := false  # lung look: mucus instead of plaque, soot instead of clots
+var lung := false
 var circles: Array[Vector3] = []  # local x, y, radius
 var blocks_cells := true  # drifters pass over (not through) the cells you're trying to infect
 var world_rect := Rect2()
 var flow := 0.0
-var inward := 1.0  # plaque: +1 = lumen is below the wall (top wall), -1 = above (bottom wall)
+var inward := 1.0  # wall things: +1 = the blood is below the wall (top wall), -1 = above (bottom wall)
 var base_y := 0.0
 var phase := 0.0
 var time := 0.0
-var strands: Array[Vector4] = []  # clot fibrin: x1, y1, x2, y2
-var specks: Array[Vector3] = []  # platelets / crystals: local x, y, size
+var strands: Array[Vector4] = []  # clot strands: x1, y1, x2, y2
+var specks: Array[Vector3] = []  # platelets / crystals / bubbles: local x, y, size
+var sacs: Array[Vector4] = []  # lung cluster: x, y, radius, phase
+var stalk_to := Vector2.ZERO
 
 
 func setup(k: Kind, pos: Vector2, rng: RandomNumberGenerator, world: Rect2, flow_speed: float, on_top: bool = true, is_lung: bool = false) -> void:
@@ -52,13 +54,16 @@ func setup(k: Kind, pos: Vector2, rng: RandomNumberGenerator, world: Rect2, flow
 		Kind.PLAQUE:
 			inward = 1.0 if on_top else -1.0
 			position.y = world.position.y if on_top else world.end.y
-			var r := rng.randf_range(90.0, 140.0)
-			circles.append(Vector3(0, inward * r * 0.15, r))
-			for s in [-1.0, 1.0]:
-				circles.append(Vector3(s * r * 0.95, inward * r * 0.05, r * rng.randf_range(0.55, 0.7)))
-			for i in 12:  # cholesterol crystals
-				var p := Vector2.from_angle(rng.randf() * TAU) * r * rng.randf_range(0.1, 0.8)
-				specks.append(Vector3(p.x, inward * r * 0.15 + p.y, rng.randf_range(4.0, 9.0)))
+			if lung:
+				_setup_cluster(rng)
+			else:
+				var r := rng.randf_range(90.0, 140.0)
+				circles.append(Vector3(0, inward * r * 0.15, r))
+				for s in [-1.0, 1.0]:
+					circles.append(Vector3(s * r * 0.95, inward * r * 0.05, r * rng.randf_range(0.55, 0.7)))
+				for i in 12:  # cholesterol crystals
+					var p := Vector2.from_angle(rng.randf() * TAU) * r * rng.randf_range(0.1, 0.8)
+					specks.append(Vector3(p.x, inward * r * 0.15 + p.y, rng.randf_range(4.0, 9.0)))
 
 		Kind.DRIFTER:
 			blocks_cells = false
@@ -68,6 +73,25 @@ func setup(k: Kind, pos: Vector2, rng: RandomNumberGenerator, world: Rect2, flow
 				var a := rng.randf() * TAU
 				var d := rng.randf_range(34.0, 46.0)
 				circles.append(Vector3(cos(a) * d, sin(a) * d, rng.randf_range(24.0, 32.0)))
+
+
+## A bunch of air sacs on a stalk reaching out from the wall.
+func _setup_cluster(rng: RandomNumberGenerator) -> void:
+	var reach := rng.randf_range(90.0, 150.0)
+	var cx := rng.randf_range(-30.0, 30.0)
+	stalk_to = Vector2(cx, inward * reach)
+	for f in [0.3, 0.6]:
+		circles.append(Vector3(cx * f, inward * reach * f, 15.0))
+	var main_r := rng.randf_range(38.0, 48.0)
+	_add_sac(stalk_to, main_r, rng)
+	for i in rng.randi_range(4, 6):
+		var r := rng.randf_range(24.0, 36.0)
+		_add_sac(stalk_to + Vector2.from_angle(rng.randf() * TAU) * (main_r * 0.5 + r * 0.8), r, rng)
+
+
+func _add_sac(pos: Vector2, r: float, rng: RandomNumberGenerator) -> void:
+	sacs.append(Vector4(pos.x, pos.y, r, rng.randf() * TAU))
+	circles.append(Vector3(pos.x, pos.y, r))
 
 
 func _ready() -> void:
@@ -114,68 +138,65 @@ func _draw() -> void:
 		Kind.CLOT:
 			_draw_clot()
 		Kind.PLAQUE:
-			_draw_plaque()
+			if lung:
+				_draw_cluster()
+			else:
+				_draw_plaque()
 		Kind.DRIFTER:
 			_draw_drifter()
 
 
 func _draw_clot() -> void:
-	# Blood clot normally; in the lungs it's a clump of dark soot
 	var strand := Color(0.95, 0.85, 0.85, 0.5)
 	var rim := Color(0.95, 0.6, 0.6)
 	var fill := Color(0.5, 0.05, 0.09)
 	var inner := Color(0.62, 0.1, 0.13)
 	var spec := Color(0.98, 0.9, 0.6)
-	if lung:
-		strand = Color(0.75, 0.75, 0.82, 0.45)
-		rim = Color(0.7, 0.7, 0.78)
-		fill = Color(0.16, 0.16, 0.2)
-		inner = Color(0.3, 0.3, 0.36)
-		spec = Color(0.8, 0.8, 0.86)
+	if lung:  # sticky green mucus full of bubbles
+		strand = Color(0.9, 1.0, 0.6, 0.5)
+		rim = Color(0.45, 0.6, 0.15)
+		fill = Color(0.72, 0.88, 0.34)
+		inner = Color(0.88, 0.97, 0.55)
+		spec = Color(1.0, 1.0, 0.8, 0.85)
 	for s in strands:
 		draw_line(Vector2(s.x, s.y), Vector2(s.z, s.w), strand, 1.5)
 	for c in circles:
-		draw_circle(Vector2(c.x, c.y), c.z + 3.0, rim)  # light rim so it reads clearly
+		draw_circle(Vector2(c.x, c.y), c.z + 3.0, rim)  # rim so it reads clearly
 	for c in circles:
 		var p := Vector2(c.x, c.y)
 		draw_circle(p, c.z, fill)
 		draw_circle(p + Vector2(-c.z, -c.z) * 0.15, c.z * 0.55, inner)
 	for k in specks:
-		draw_circle(Vector2(k.x, k.y), k.z, spec)
+		if lung:
+			draw_arc(Vector2(k.x, k.y), k.z * 1.4, 0.0, TAU, 10, spec, 1.5)
+		else:
+			draw_circle(Vector2(k.x, k.y), k.z, spec)
 
 
 func _draw_plaque() -> void:
-	# Fatty plaque normally; in the lungs it's a sticky green mucus plug full of bubbles
-	var out_c := Color(0.7, 0.48, 0.14)
-	var fill := Color(0.95, 0.8, 0.4)
-	var inner := Color(0.98, 0.88, 0.55)
-	var cap := Color(0.9, 0.5, 0.45, 0.85)
-	if lung:
-		out_c = Color(0.4, 0.55, 0.12)
-		fill = Color(0.72, 0.88, 0.34)
-		inner = Color(0.88, 0.97, 0.55)
-		cap = Color(0.95, 1.0, 0.7, 0.8)
 	for c in circles:
-		draw_circle(Vector2(c.x, c.y), c.z + 4.0, out_c)
+		draw_circle(Vector2(c.x, c.y), c.z + 4.0, Color(0.7, 0.48, 0.14))
 	for c in circles:
 		var p := Vector2(c.x, c.y)
-		draw_circle(p, c.z, fill)
-		draw_circle(p + Vector2(0, inward * c.z * 0.2), c.z * 0.62, inner)
+		draw_circle(p, c.z, Color(0.95, 0.8, 0.4))
+		draw_circle(p + Vector2(0, inward * c.z * 0.2), c.z * 0.62, Color(0.98, 0.88, 0.55))
 	for k in specks:
 		var p := Vector2(k.x, k.y)
 		var s := k.z
-		if lung:
-			draw_arc(p, s, 0.0, TAU, 12, Color(1.0, 1.0, 0.8, 0.8), 1.5)
-			draw_circle(p + Vector2(-s, -s) * 0.35, s * 0.25, Color(1, 1, 1, 0.8))
-		else:
-			draw_colored_polygon(
-				PackedVector2Array([p + Vector2(0, -s), p + Vector2(s * 0.6, 0), p + Vector2(0, s), p + Vector2(-s * 0.6, 0)]),
-				Color(1.0, 0.96, 0.78, 0.9)
-			)
+		draw_colored_polygon(
+			PackedVector2Array([p + Vector2(0, -s), p + Vector2(s * 0.6, 0), p + Vector2(0, s), p + Vector2(-s * 0.6, 0)]),
+			Color(1.0, 0.96, 0.78, 0.9)
+		)
 	# Pinkish fibrous cap on the side facing the blood
 	var main := circles[0]
 	var a0 := 0.0 if inward > 0.0 else PI
-	draw_arc(Vector2(main.x, main.y), main.z - 3.0, a0 + 0.2, a0 + PI - 0.2, 32, cap, 3.0)
+	draw_arc(Vector2(main.x, main.y), main.z - 3.0, a0 + 0.2, a0 + PI - 0.2, 32, Color(0.9, 0.5, 0.45, 0.85), 3.0)
+
+
+func _draw_cluster() -> void:
+	AlveoliArt.draw_stalk(self, Vector2(0.0, -inward * 30.0), stalk_to, 20.0, 1.0)
+	for s in sacs:
+		AlveoliArt.draw_sac(self, Vector2(s.x, s.y), s.z, s.w, 1.0)
 
 
 func _draw_drifter() -> void:

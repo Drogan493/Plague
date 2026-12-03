@@ -13,6 +13,7 @@ var pop := 0.0  # brief size pulse on infection
 var time := 0.0
 var phase := 0.0
 var player: VirusPlayer
+var healthy_color := Color(0.93, 0.55, 0.68)  # set by the level
 var slide_dir := 1.0  # which way this cell slides when it bumps into something
 
 
@@ -86,7 +87,7 @@ func _burst() -> void:
 
 func _draw() -> void:
 	var s := 1.0 + pop * 0.25
-	var body := Color(0.93, 0.55, 0.68).lerp(Color(0.45, 0.78, 0.32), infect_anim)
+	var body := healthy_color.lerp(Color(0.45, 0.78, 0.32), infect_anim)
 
 	# Glow when infected
 	if infect_anim > 0.0:
@@ -102,12 +103,14 @@ func _draw() -> void:
 	draw_colored_polygon(pts, body)
 	var outline := pts.duplicate()
 	outline.append(pts[0])
-	draw_polyline(outline, body.darkened(0.35), 3.0)
+	draw_polyline(outline, body.darkened(0.5), 4.0)
 
 	# Nucleus
-	var nuc := Color(0.6, 0.3, 0.6).lerp(Color(0.2, 0.35, 0.15), infect_anim)
+	var nuc := healthy_color.darkened(0.45).lerp(Color(0.2, 0.35, 0.15), infect_anim)
 	var nuc_pos := Vector2(sin(time * 0.7 + phase), cos(time * 0.6 + phase)) * radius * 0.15
 	draw_circle(nuc_pos, radius * 0.38, nuc)
+
+	draw_circle(Vector2(-radius, -radius) * 0.5 * s, radius * 0.13, Color(1, 1, 1, 0.5))  # shine
 
 	# New viruses orbiting inside an infected cell
 	if infect_anim > 0.0:

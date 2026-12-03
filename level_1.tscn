@@ -14,8 +14,16 @@ wbc_count = 3
 plaque_count = 5
 clot_count = 4
 drifter_count = 4
+style = 0
 flow_speed = 90.0
 seed_value = 1337
+plasma_color = Color(0.99, 0.76, 0.68, 1)
+plasma_edge_darken = 0.16
+plasma_center_lighten = 0.12
+wall_color = Color(0.94, 0.47, 0.42, 1)
+wall_edge_color = Color(0.5, 0.12, 0.15, 1)
+cell_color = Color(0.66, 0.55, 0.92, 1)
+vignette_color = Color(0.35, 0.05, 0.08, 0.4)
 
 [node name="Player" parent="." instance=ExtResource("2")]
 position = Vector2(150, 0)

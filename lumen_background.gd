@@ -1,10 +1,12 @@
 class_name LumenBackground
 extends Node2D
-## The blood plasma behind everything: darker near the walls, lighter down the middle of the vessel,
+## The fluid behind everything: a little darker near the walls and lighter down the middle,
 ## which gives the tube a rounded, 3D feel.
 
 var world := Rect2()
-var plasma_color := Color(0.30, 0.03, 0.07)
+var plasma_color := Color(0.99, 0.76, 0.68)
+var edge_darken := 0.16
+var center_lighten := 0.12
 
 
 func _draw() -> void:
@@ -13,8 +15,8 @@ func _draw() -> void:
 	var top := world.position.y - 200.0
 	var bottom := world.end.y + 200.0
 	var mid := (world.position.y + world.end.y) * 0.5
-	var edge_c := plasma_color.darkened(0.5)
-	var mid_c := plasma_color.lightened(0.2)
+	var edge_c := plasma_color.darkened(edge_darken)
+	var mid_c := plasma_color.lightened(center_lighten)
 
 	draw_polygon(
 		PackedVector2Array([Vector2(x0, top), Vector2(x1, top), Vector2(x1, mid), Vector2(x0, mid)]),
