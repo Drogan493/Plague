@@ -9,13 +9,9 @@ const ACCEL := 2200.0
 const FRICTION := 1800.0
 const DASH_SPEED := 1000.0
 const DASH_TIME := 0.16
-const DASH_COOLDOWN := 0.35
+const DASH_COOLDOWN := 0.9
 const RADIUS := 18.0
 const DASH_INFECT_BONUS := 16.0  # touch range grows while dashing
-const MAX_STAMINA := 100.0
-const DASH_COST := 35.0  # roughly two dashes from full, then you have to wait
-const STAMINA_REGEN := 22.0  # per second
-const REGEN_DELAY := 0.8  # seconds after a dash before stamina starts coming back
 
 var velocity := Vector2.ZERO
 var facing := Vector2.RIGHT
@@ -28,9 +24,6 @@ var camera: Camera2D
 var dead := false
 var controls_enabled := true
 var invulnerable := false  # used while leaving the level
-var stamina := MAX_STAMINA
-var regen_delay_timer := 0.0
-var low_flash := 0.0  # > 0 right after you try to dash without enough stamina
 
 
 func _ready() -> void:
@@ -69,20 +62,15 @@ func _physics_process(delta: float) -> void:
 	if input != Vector2.ZERO:
 		facing = input.normalized()
 
+	var was_cooling := cooldown_timer > 0.0
 	cooldown_timer = maxf(cooldown_timer - delta, 0.0)
-	low_flash = maxf(low_flash - delta, 0.0)
-	regen_delay_timer = maxf(regen_delay_timer - delta, 0.0)
-	if regen_delay_timer <= 0.0 and dash_timer <= 0.0:
-		stamina = minf(stamina + STAMINA_REGEN * delta, MAX_STAMINA)
+	if was_cooling and cooldown_timer <= 0.0:
+		SFX.play("dash_ready", -6.0)
 
 	if controls_enabled and Input.is_action_just_pressed("dash") and cooldown_timer <= 0.0 and dash_timer <= 0.0:
-		if stamina >= DASH_COST:
-			dash_timer = DASH_TIME
-			cooldown_timer = DASH_COOLDOWN
-			stamina -= DASH_COST
-			regen_delay_timer = REGEN_DELAY
-		else:
-			low_flash = 0.4  # too tired: the HUD bar flashes
+		dash_timer = DASH_TIME
+		cooldown_timer = DASH_COOLDOWN
+		SFX.play("dash", -3.0, randf_range(0.95, 1.05))
 
 	if dash_timer > 0.0:
 		dash_timer -= delta
@@ -116,6 +104,8 @@ func die() -> void:
 	if dead or invulnerable:
 		return
 	dead = true
+	SFX.play("die")
+	SFX.duck_ambient()
 	velocity = Vector2.ZERO
 	trail.clear()
 	_burst()
@@ -163,10 +153,10 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, RADIUS, Color(0.25, 0.75, 0.4))
 	draw_circle(Vector2.ZERO, RADIUS * 0.55, Color(0.55, 1.0, 0.6))
 
-	# Stamina ring around the virus while it's recovering
-	if stamina < MAX_STAMINA:
-		var col := Color(0.5, 1.0, 0.7, 0.6) if stamina >= DASH_COST else Color(1.0, 0.5, 0.3, 0.75)
-		draw_arc(Vector2.ZERO, RADIUS + 18.0, -PI / 2.0, -PI / 2.0 + TAU * stamina / MAX_STAMINA, 32, col, 3.0)
+	# Dash cooldown ring
+	if cooldown_timer > 0.0:
+		var frac := 1.0 - cooldown_timer / DASH_COOLDOWN
+		draw_arc(Vector2.ZERO, RADIUS + 18.0, -PI / 2.0, -PI / 2.0 + TAU * frac, 32, Color(1, 1, 1, 0.5), 2.0)
 
 
 static func _ensure_input_actions() -> void:

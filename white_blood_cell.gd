@@ -32,6 +32,11 @@ func _ready() -> void:
 	player = get_tree().get_first_node_in_group("player") as VirusPlayer
 
 
+## Used by the SFX autoload to swell the danger loop while something is hunting you.
+func is_chasing() -> bool:
+	return state == State.CHASE
+
+
 func _physics_process(delta: float) -> void:
 	time += delta
 
@@ -53,6 +58,7 @@ func _physics_process(delta: float) -> void:
 			if dist < DETECT_RANGE:
 				state = State.ALERT
 				alert_timer = ALERT_TIME
+				SFX.play_at("wbc_alert", global_position, 900.0, -2.0)
 		State.ALERT:
 			alert_timer -= delta
 			if alert_timer <= 0.0:

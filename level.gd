@@ -4,7 +4,6 @@ extends Node2D
 
 const CELL_SCENE := preload("res://cell.tscn")
 const WBC_SCENE := preload("res://white_blood_cell.tscn")
-const STAMINA_BAR_W := 220.0
 
 @export var level_name := "The Bloodstream"
 ## Scene to load when the player leaves through the exit. Empty = this is the last level.
@@ -15,22 +14,22 @@ const STAMINA_BAR_W := 220.0
 @export var required_infections := 8
 @export var wbc_count := 3
 @export_group("Obstacles")
-@export var plaque_count := 5  ## things growing out of the walls (plaque / air sac clusters)
-@export var clot_count := 4  ## static knots (blood clots / mucus)
+@export var plaque_count := 5  ## fatty lumps growing out of the walls
+@export var clot_count := 4  ## static knots of cells and fibrin
 @export var drifter_count := 4  ## red blood cell clumps drifting with the flow
 @export_group("Look")
-@export_enum("Bloodstream", "Lung") var style := 0
+@export_enum("Artery", "Lung") var style := 0
 @export var breathing := false  ## walls swell in and out (used by the lungs)
 @export var breath_period := 4.5
 @export var flow_speed := 90.0
 @export var seed_value := 1337
 @export var plasma_color := Color(0.99, 0.76, 0.68)
-@export var plasma_edge_darken := 0.16
-@export var plasma_center_lighten := 0.12
+@export var plasma_edge_darken := 0.16  ## how much darker the fluid is next to the walls
+@export var plasma_center_lighten := 0.12  ## how much lighter it is down the middle
 @export var wall_color := Color(0.94, 0.47, 0.42)
 @export var wall_edge_color := Color(0.5, 0.12, 0.15)  ## wall outline
-@export var cell_color := Color(0.66, 0.55, 0.92)  ## the cells you infect
-@export var vignette_color := Color(0.35, 0.05, 0.08, 0.4)
+@export var cell_color := Color(0.66, 0.55, 0.92)  ## healthy cells you infect
+@export var vignette_color := Color(0.35, 0.05, 0.08, 0.4)  ## screen-edge darkening
 
 var world := Rect2()  # inside of the vessel
 var infected_count := 0
@@ -46,7 +45,6 @@ var hint_label: Label
 var banner_label: Label
 var fade_rect: ColorRect
 var banner_tween: Tween
-var stamina_fill: ColorRect
 
 @onready var player: VirusPlayer = $Player
 
@@ -72,6 +70,9 @@ func _ready() -> void:
 	create_tween().tween_property(fade_rect, "color:a", 0.0, 0.8)
 	_show_banner(level_name, 2.0)
 
+	SFX.play_ambient("ambient_lung" if style == 1 else "ambient_artery")
+	SFX.play("level_start", -4.0)
+
 
 # --- Background -----------------------------------------------------------------
 
@@ -85,21 +86,23 @@ func _build_background() -> void:
 	add_child(bg)
 
 	# Far to near. Anything with a z of 20 is drawn in front of the action.
+	var white := Color(1, 1, 1)
 	if style == 1:
-		# Lungs: peach bokeh, blurry bunches of air sacs in the distance, floating oxygen
-		_add_layer(BgLayer.Kind.BLUR, 0.3, -29, 110.0, 50.0, 110.0, Color(1.0, 0.82, 0.72, 0.28), flow_speed * 0.2)
-		_add_layer(BgLayer.Kind.CLUSTER, 0.4, -28, 260.0, 60.0, 100.0, Color(1, 1, 1, 0.35), flow_speed * 0.3)
-		_add_layer(BgLayer.Kind.CLUSTER, 0.65, -26, 340.0, 45.0, 75.0, Color(1, 1, 1, 0.6), flow_speed * 0.5)
-		_add_layer(BgLayer.Kind.STREAK, 1.0, -24, 80.0, 70.0, 200.0, Color(1.0, 0.9, 0.85, 0.1), flow_speed * 2.5)
-		_add_layer(BgLayer.Kind.OXYGEN, 1.0, -21, 140.0, 4.0, 6.0, Color(0.7, 0.92, 1.0, 0.8), flow_speed * 0.7)
-		_add_layer(BgLayer.Kind.CLUSTER, 1.5, 20, 900.0, 110.0, 170.0, Color(1, 1, 1, 0.22), flow_speed * 0.8, 400.0)
+		# Lungs: airy blobs and air-sac bunches in the distance, cartoon cells, floating O2
+		_add_layer(BgLayer.Kind.BLUR, 0.35, -28, 130.0, 45.0, 90.0, Color(1.0, 0.95, 0.95, 0.18), flow_speed * 0.3)
+		_add_layer(BgLayer.Kind.CLUSTER, 0.5, -27, 300.0, 40.0, 70.0, Color(white, 0.35), flow_speed * 0.4)
+		_add_layer(BgLayer.Kind.CARTOON, 0.65, -26, 110.0, 10.0, 18.0, Color(white, 0.5), flow_speed * 0.6)
+		_add_layer(BgLayer.Kind.STREAK, 1.0, -24, 60.0, 70.0, 200.0, Color(1.0, 1.0, 1.0, 0.1), flow_speed * 2.5)
+		_add_layer(BgLayer.Kind.CARTOON, 1.0, -22, 130.0, 14.0, 26.0, Color(white, 0.9), flow_speed)
+		_add_layer(BgLayer.Kind.OXYGEN, 1.0, -21, 110.0, 4.0, 7.0, Color(0.7, 0.92, 1.0, 0.85), flow_speed * 0.7)
+		_add_layer(BgLayer.Kind.OXYGEN, 1.4, 20, 500.0, 8.0, 12.0, Color(0.8, 0.95, 1.0, 0.3), flow_speed * 1.2)
 	else:
-		# Bloodstream: lots of flat, colorful cartoon cells, white flow lines, yellow sparkles
-		_add_layer(BgLayer.Kind.CARTOON, 0.5, -28, 70.0, 8.0, 14.0, Color(1, 1, 1, 0.35), flow_speed * 0.5)
-		_add_layer(BgLayer.Kind.STREAK, 1.0, -24, 80.0, 70.0, 200.0, Color(1, 1, 1, 0.18), flow_speed * 2.5)
-		_add_layer(BgLayer.Kind.CARTOON, 1.0, -22, 55.0, 10.0, 22.0, Color(1, 1, 1, 1), flow_speed)
-		_add_layer(BgLayer.Kind.SPECK, 1.0, -20, 35.0, 1.5, 3.5, Color(1.0, 0.95, 0.6, 0.9), flow_speed * 0.9)
-		_add_layer(BgLayer.Kind.CARTOON, 1.35, 20, 700.0, 24.0, 36.0, Color(1, 1, 1, 0.25), flow_speed * 1.2)
+		_add_layer(BgLayer.Kind.BLUR, 0.35, -28, 130.0, 45.0, 90.0, Color(1.0, 0.95, 0.9, 0.18), flow_speed * 0.3)
+		_add_layer(BgLayer.Kind.CARTOON, 0.65, -26, 110.0, 10.0, 18.0, Color(white, 0.5), flow_speed * 0.6)
+		_add_layer(BgLayer.Kind.STREAK, 1.0, -24, 60.0, 70.0, 200.0, Color(1.0, 1.0, 1.0, 0.12), flow_speed * 2.5)
+		_add_layer(BgLayer.Kind.CARTOON, 1.0, -22, 130.0, 14.0, 26.0, Color(white, 0.9), flow_speed)
+		_add_layer(BgLayer.Kind.SPECK, 1.0, -20, 40.0, 1.5, 3.5, Color(1.0, 1.0, 1.0, 0.6), flow_speed * 0.9)
+		_add_layer(BgLayer.Kind.BLUR, 1.6, 20, 600.0, 90.0, 160.0, Color(1.0, 0.7, 0.65, 0.10), flow_speed * 1.5)
 
 	var walls := VesselWalls.new()
 	walls.world = world
@@ -113,7 +116,7 @@ func _build_background() -> void:
 	add_child(walls)
 
 
-func _add_layer(kind: BgLayer.Kind, factor: float, z: int, spacing: float, smin: float, smax: float, color: Color, speed: float, y_ext: float = 440.0) -> void:
+func _add_layer(kind: BgLayer.Kind, factor: float, z: int, spacing: float, smin: float, smax: float, color: Color, speed: float) -> void:
 	var l := BgLayer.new()
 	l.kind = kind
 	l.factor = factor
@@ -123,7 +126,6 @@ func _add_layer(kind: BgLayer.Kind, factor: float, z: int, spacing: float, smin:
 	l.size_max = smax
 	l.color = color
 	l.speed = speed
-	l.y_extent = y_ext
 	l.level_length = level_length
 	l.seed_value = seed_value + z
 	add_child(l)
@@ -157,11 +159,10 @@ func _add_obstacle(kind: Obstacle.Kind, pos: Vector2, on_top: bool = true) -> vo
 
 func _spawn_obstacles() -> void:
 	var x_max := world.end.x - 450.0
-	var plaque_radius := 150.0 if style == 1 else 120.0  # air sac clusters reach further out
 	for i in plaque_count:
 		var on_top := i % 2 == 0
 		var y := -350.0 if on_top else 350.0
-		for pos in _pick(1, 500.0, x_max, y, y, plaque_radius):
+		for pos in _pick(1, 500.0, x_max, y, y, 120.0):
 			_add_obstacle(Obstacle.Kind.PLAQUE, pos, on_top)
 	for pos in _pick(clot_count, 700.0, x_max, -300.0, 300.0, 80.0):
 		_add_obstacle(Obstacle.Kind.CLOT, pos)
@@ -174,7 +175,7 @@ func _spawn_cells() -> void:
 		var cell = CELL_SCENE.instantiate()
 		cell.position = pos
 		cell.world_rect = world
-		cell.healthy_color = cell_color
+		cell.body_color = cell_color
 		cell.infected.connect(_on_cell_infected)
 		add_child(cell)
 
@@ -192,7 +193,7 @@ func _spawn_wbcs() -> void:
 # --- HUD ------------------------------------------------------------------------
 
 func _build_hud() -> void:
-	# Soft vignette around the screen edges
+	# Dark vignette around the screen edges
 	var vig_layer := CanvasLayer.new()
 	add_child(vig_layer)
 	var g := Gradient.new()
@@ -217,31 +218,11 @@ func _build_hud() -> void:
 	add_child(hud)
 	counter_label = _make_label(hud, 26)
 	counter_label.position = Vector2(24, 16)
-
-	# Stamina bar (a tick marks how much one dash costs)
-	var bar := ColorRect.new()
-	bar.color = Color(0, 0, 0, 0.45)
-	bar.size = Vector2(STAMINA_BAR_W, 16)
-	bar.position = Vector2(24, 96)
-	hud.add_child(bar)
-	stamina_fill = ColorRect.new()
-	stamina_fill.position = Vector2(2, 2)
-	stamina_fill.size = Vector2(STAMINA_BAR_W - 4.0, 12)
-	bar.add_child(stamina_fill)
-	var tick := ColorRect.new()
-	tick.color = Color(1, 1, 1, 0.8)
-	tick.size = Vector2(2, 16)
-	tick.position = Vector2(STAMINA_BAR_W * VirusPlayer.DASH_COST / VirusPlayer.MAX_STAMINA, 0)
-	bar.add_child(tick)
-	var dash_label := _make_label(hud, 16)
-	dash_label.text = "DASH"
-	dash_label.position = Vector2(STAMINA_BAR_W + 34.0, 94)
-
 	hint_label = _make_label(hud, 20)
 	_fill_rect(hint_label)
 	hint_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	hint_label.offset_bottom = -24
-	hint_label.text = "WASD / Arrows to move  -  Space to dash (uses stamina)  -  Touch cells to infect them  -  Avoid the white blood cells!"
+	hint_label.text = "WASD / Arrows to move  -  Space to dash  -  Touch cells to infect them  -  Avoid the white blood cells!"
 
 	var fade_layer := CanvasLayer.new()
 	fade_layer.layer = 5
@@ -282,14 +263,6 @@ func _update_counter() -> void:
 	counter_label.text = "Cells infected: %d / %d\nExit: %s" % [infected_count, cell_count, exit_text]
 
 
-func _update_stamina_bar() -> void:
-	stamina_fill.size.x = (STAMINA_BAR_W - 4.0) * player.stamina / VirusPlayer.MAX_STAMINA
-	var col := Color(0.45, 1.0, 0.6) if player.stamina >= VirusPlayer.DASH_COST else Color(1.0, 0.6, 0.25)
-	if player.low_flash > 0.0:  # tried to dash while exhausted
-		col = Color(1.0, 0.2, 0.2) if int(player.low_flash * 20.0) % 2 == 0 else Color.WHITE
-	stamina_fill.color = col
-
-
 func _show_hint(text: String, seconds: float) -> void:
 	hint_label.text = text
 	hint_timer = seconds
@@ -312,6 +285,7 @@ func _on_cell_infected() -> void:
 	infected_count += 1
 	if not exit_open and infected_count >= required_infections:
 		exit_open = true
+		SFX.play("exit_open")
 		_show_hint("The exit is open! Swim to the end of the vessel  >>>", 5.0)
 	_update_counter()
 
@@ -324,10 +298,12 @@ func _exit_level() -> void:
 	exiting = true
 	player.controls_enabled = false
 	player.invulnerable = true
+	SFX.play("level_complete")
 	if next_level == "":
 		_show_banner("LEVEL COMPLETE\nMore of the body coming soon...\n\n(press R to replay)")
 		return
 	_show_banner("Leaving %s..." % level_name)
+	SFX.fade_out_ambient(1.2)
 	var t := create_tween()
 	t.tween_property(fade_rect, "color:a", 1.0, 1.2)
 	t.tween_callback(func(): get_tree().change_scene_to_file(next_level))
@@ -343,13 +319,13 @@ func _process(delta: float) -> void:
 
 	hint_timer -= delta
 	hint_label.modulate.a = clampf(hint_timer, 0.0, 1.0)
-	_update_stamina_bar()
 
 	if not exiting and not player.dead:
 		if exit_open and player.position.x >= world.end.x - 60.0:
 			_exit_level()
 		elif not exit_open and player.position.x >= world.end.x - 60.0 and hint_timer < 0.5:
 			_show_hint("The exit is sealed - infect %d more cells to open it" % (required_infections - infected_count), 3.0)
+			SFX.play("exit_sealed", -3.0)
 
 	queue_redraw()
 
