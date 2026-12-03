@@ -3,6 +3,7 @@ extends Node2D
 ## The top and bottom walls of the vessel. Only the part near the camera is drawn.
 ##  style 0 (bloodstream): flat, cartoony coral wall with dark outlines and little sparkles.
 ##  style 1 (lung): soft salmon tissue with gentle folds. Can "breathe" (swell outward).
+##  style 2 (stomach): pink wall with rounded folds (rugae). Can churn (swell outward) like the lungs breathe.
 
 var world := Rect2()
 var wall_color := Color(0.94, 0.47, 0.42)
@@ -36,18 +37,21 @@ func _wob(x: float) -> float:
 	return sin(x * 0.012 + time * 0.8) * 10.0 + sin(x * 0.031) * 6.0 + breath_off
 
 
-func _line(x_lo: float, x_hi: float, edge_y: float, out: float, depth: float, wave: float = 0.0) -> PackedVector2Array:
+## `scallop` > 0 makes the line bumpy (rounded folds with sharp grooves, receding away from the blood).
+func _line(x_lo: float, x_hi: float, edge_y: float, out: float, depth: float, wave: float = 0.0, scallop: float = 0.0) -> PackedVector2Array:
 	var pts := PackedVector2Array()
+	var step := 8.0 if scallop > 0.0 else 40.0
 	var x := x_lo
 	while x <= x_hi:
-		pts.append(Vector2(x, edge_y + _wob(x) + out * (depth + sin(x * 0.02 + depth) * wave)))
-		x += 40.0
+		var d := depth + sin(x * 0.02 + depth) * wave + scallop * (1.0 - absf(sin(x * 0.045)))
+		pts.append(Vector2(x, edge_y + _wob(x) + out * d))
+		x += step
 	return pts
 
 
-func _band(x_lo: float, x_hi: float, edge_y: float, out: float, d0: float, d1: float, color: Color) -> void:
-	var a := _line(x_lo, x_hi, edge_y, out, d0)
-	var b := _line(x_lo, x_hi, edge_y, out, d1)
+func _band(x_lo: float, x_hi: float, edge_y: float, out: float, d0: float, d1: float, color: Color, s0: float = 0.0, s1: float = 0.0) -> void:
+	var a := _line(x_lo, x_hi, edge_y, out, d0, 0.0, s0)
+	var b := _line(x_lo, x_hi, edge_y, out, d1, 0.0, s1)
 	b.reverse()
 	a.append_array(b)
 	draw_colored_polygon(a, color)
@@ -69,6 +73,8 @@ func _draw_wall(top: bool) -> void:
 
 	if style == 1:
 		_draw_lung_wall(out, edge_y, x_lo, x_hi)
+	elif style == 2:
+		_draw_stomach_wall(out, edge_y, x_lo, x_hi)
 	else:
 		_draw_blood_wall(out, edge_y, x_lo, x_hi)
 
@@ -105,3 +111,18 @@ func _draw_lung_wall(out: float, edge_y: float, x_lo: float, x_hi: float) -> voi
 	_band(x_lo, x_hi, edge_y, out, -4.0, 22.0, wall_color.lightened(0.05))
 	draw_polyline(_line(x_lo, x_hi, edge_y, out, 0.0), Color(1.0, 0.85, 0.8, 0.18), 14.0)
 	draw_polyline(_line(x_lo, x_hi, edge_y, out, 0.0), edge_color, 3.0)
+
+
+func _draw_stomach_wall(out: float, edge_y: float, x_lo: float, x_hi: float) -> void:
+	# Deep tissue with big soft swirls
+	_band(x_lo, x_hi, edge_y, out, 34.0, 450.0, wall_color.darkened(0.4))
+	for k in 3:
+		draw_polyline(_line(x_lo, x_hi, edge_y, out, 110.0 + k * 100.0, 40.0), Color(wall_color.darkened(0.6), 0.3), 36.0)
+
+	# The muscular wall: its inner surface is a row of rounded folds with dark grooves between them
+	_band(x_lo, x_hi, edge_y, out, 0.0, 34.0, wall_color, 12.0, 0.0)
+	draw_polyline(_line(x_lo, x_hi, edge_y, out, 9.0, 0.0, 12.0), Color(1, 1, 1, 0.28), 5.0)  # shine on the folds
+
+	# Thick cartoon outlines
+	draw_polyline(_line(x_lo, x_hi, edge_y, out, 34.0), edge_color, 4.0)
+	draw_polyline(_line(x_lo, x_hi, edge_y, out, 0.0, 0.0, 12.0), edge_color, 5.0)

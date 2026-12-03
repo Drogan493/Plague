@@ -8,8 +8,10 @@ extends Node2D
 ##  OXYGEN   O2 molecules (lungs)
 ##  CARTOON  a mix of flat, outlined cells: red cells, platelets, sparks, purple cells, germs, antibodies
 ##  CLUSTER  bunches of air sacs on a stalk (lungs)
+##  BUBBLE   frothy acid bubbles (stomach)
+##  FOOD     bits of half-digested food (stomach)
 
-enum Kind { BLUR, SPECK, STREAK, OXYGEN, CARTOON, CLUSTER }
+enum Kind { BLUR, SPECK, STREAK, OXYGEN, CARTOON, CLUSTER, BUBBLE, FOOD }
 
 var kind := Kind.CARTOON
 var factor := 1.0
@@ -83,6 +85,13 @@ func _draw() -> void:
 				draw_circle(q + Vector2(-it.z * 0.9, -it.z * 0.3), it.z * 0.3, Color(1, 1, 1, color.a * 0.8))
 			Kind.CARTOON:
 				_draw_cartoon(p, it.z, it.w)
+			Kind.BUBBLE:
+				var q := p + Vector2(0.0, sin(time * 0.8 + it.w) * 14.0)
+				draw_circle(q, it.z, Color(0.8, 1.0, 0.5, color.a * 0.3))
+				draw_arc(q, it.z, 0.0, TAU, 20, Color(0.35, 0.6, 0.15, color.a), 2.5)
+				draw_arc(q, it.z * 0.65, PI * 1.15, PI * 1.6, 8, Color(1, 1, 1, color.a * 0.9), 2.5)
+			Kind.FOOD:
+				_draw_food(p, it.z, it.w)
 			Kind.CLUSTER:
 				var a := color.a
 				AlveoliArt.draw_stalk(self, p, p + Vector2.from_angle(it.w * 3.0) * it.z * 1.8, it.z * 0.2, a)
@@ -138,4 +147,45 @@ func _draw_cartoon(p: Vector2, r: float, ph: float) -> void:
 				var tip := Vector2.from_angle(ang) * r
 				draw_line(Vector2.ZERO, tip, Color(0.5, 0.7, 0.95, a), 3.5)
 				draw_circle(tip, 2.5, Color(0.5, 0.7, 0.95, a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Flat, outlined bits of food. Which one it is comes from the item's phase.
+func _draw_food(p: Vector2, r: float, ph: float) -> void:
+	var a := color.a
+	var ol := Color(0.35, 0.2, 0.1, a)
+	var type := int(ph / TAU * 5.0) % 5
+	draw_set_transform(p, ph + time * 0.3, Vector2.ONE)
+	match type:
+		0, 1:  # crumbs of bread (tan) or something brown
+			var pts := PackedVector2Array()
+			for i in 8:
+				pts.append(Vector2.from_angle(i * TAU / 8.0) * r * (0.75 + 0.25 * sin(i * 2.7 + ph * 5.0)))
+			draw_colored_polygon(pts, Color(0.8, 0.6, 0.35, a) if type == 0 else Color(0.55, 0.35, 0.2, a))
+			pts.append(pts[0])
+			draw_polyline(pts, ol, 2.5)
+			draw_circle(Vector2(-r * 0.25, -r * 0.2), r * 0.12, ol)
+			draw_circle(Vector2(r * 0.2, r * 0.25), r * 0.1, ol)
+		2:  # a leaf
+			var pts := PackedVector2Array()
+			for i in 12:
+				var t := i * TAU / 12.0
+				pts.append(Vector2(cos(t) * r * 1.2, sin(t) * r * 0.65))
+			draw_colored_polygon(pts, Color(0.4, 0.75, 0.3, a))
+			pts.append(pts[0])
+			draw_polyline(pts, Color(0.15, 0.4, 0.12, a), 2.5)
+			draw_line(Vector2(-r * 1.1, 0.0), Vector2(r * 1.1, 0.0), Color(0.15, 0.4, 0.12, a), 2.0)
+		3:  # a carrot slice
+			draw_circle(Vector2.ZERO, r + 2.0, ol)
+			draw_circle(Vector2.ZERO, r, Color(0.98, 0.6, 0.2, a))
+			draw_arc(Vector2.ZERO, r * 0.55, 0.0, TAU, 14, Color(1.0, 0.85, 0.5, a), 2.5)
+			draw_circle(Vector2.ZERO, r * 0.15, Color(1.0, 0.85, 0.5, a))
+		4:  # a bit of meat
+			var pts := PackedVector2Array()
+			for i in 8:
+				pts.append(Vector2.from_angle(i * TAU / 8.0) * r * (0.8 + 0.2 * sin(i * 1.9 + ph * 3.0)))
+			draw_colored_polygon(pts, Color(0.9, 0.45, 0.45, a))
+			pts.append(pts[0])
+			draw_polyline(pts, Color(0.5, 0.15, 0.2, a), 2.5)
+			draw_line(Vector2(-r * 0.5, -r * 0.1), Vector2(r * 0.5, r * 0.2), Color(1.0, 0.8, 0.8, a), 3.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

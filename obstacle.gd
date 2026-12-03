@@ -1,15 +1,15 @@
 class_name Obstacle
 extends Node2D
 ## Solid things in the vessel you have to swim around.
-##  CLOT:    a static knot of cells and strands (bloodstream: blood clot, lungs: sticky green mucus).
-##  PLAQUE:  something growing out of the wall (bloodstream: fatty plaque, lungs: a bunch of air sacs on a stalk).
-##  DRIFTER: a clump of red blood cells carried along by the flow.
+##  CLOT:    a static knot of stuff (bloodstream: blood clot, lungs: green mucus, stomach: lump of food).
+##  PLAQUE:  something growing out of the wall (bloodstream: fatty plaque, lungs: air sacs on a stalk, stomach: a pink fold).
+##  DRIFTER: a clump drifting with the flow (red blood cells, or frothy acid bubbles in the stomach).
 ## Collision is simple circle push-out: see push_out(), used by the player, white blood cells and cells.
 
 enum Kind { CLOT, PLAQUE, DRIFTER }
 
 var kind := Kind.CLOT
-var lung := false
+var style := 0  # 0 = bloodstream, 1 = lung, 2 = stomach
 var circles: Array[Vector3] = []  # local x, y, radius
 var blocks_cells := true  # drifters pass over (not through) the cells you're trying to infect
 var world_rect := Rect2()
@@ -24,9 +24,9 @@ var sacs: Array[Vector4] = []  # lung cluster: x, y, radius, phase
 var stalk_to := Vector2.ZERO
 
 
-func setup(k: Kind, pos: Vector2, rng: RandomNumberGenerator, world: Rect2, flow_speed: float, on_top: bool = true, is_lung: bool = false) -> void:
+func setup(k: Kind, pos: Vector2, rng: RandomNumberGenerator, world: Rect2, flow_speed: float, on_top: bool = true, art_style: int = 0) -> void:
 	kind = k
-	lung = is_lung
+	style = art_style
 	world_rect = world
 	flow = flow_speed
 	position = pos
@@ -54,7 +54,7 @@ func setup(k: Kind, pos: Vector2, rng: RandomNumberGenerator, world: Rect2, flow
 		Kind.PLAQUE:
 			inward = 1.0 if on_top else -1.0
 			position.y = world.position.y if on_top else world.end.y
-			if lung:
+			if style == 1:
 				_setup_cluster(rng)
 			else:
 				var r := rng.randf_range(90.0, 140.0)
@@ -138,7 +138,7 @@ func _draw() -> void:
 		Kind.CLOT:
 			_draw_clot()
 		Kind.PLAQUE:
-			if lung:
+			if style == 1:
 				_draw_cluster()
 			else:
 				_draw_plaque()
@@ -152,12 +152,18 @@ func _draw_clot() -> void:
 	var fill := Color(0.5, 0.05, 0.09)
 	var inner := Color(0.62, 0.1, 0.13)
 	var spec := Color(0.98, 0.9, 0.6)
-	if lung:  # sticky green mucus full of bubbles
+	if style == 1:  # sticky green mucus full of bubbles
 		strand = Color(0.9, 1.0, 0.6, 0.5)
 		rim = Color(0.45, 0.6, 0.15)
 		fill = Color(0.72, 0.88, 0.34)
 		inner = Color(0.88, 0.97, 0.55)
 		spec = Color(1.0, 1.0, 0.8, 0.85)
+	elif style == 2:  # a lump of chewed food with stringy melted cheese
+		strand = Color(1.0, 0.95, 0.6, 0.7)
+		rim = Color(0.35, 0.2, 0.1)
+		fill = Color(0.62, 0.42, 0.22)
+		inner = Color(0.78, 0.58, 0.34)
+		spec = Color(0.3, 0.17, 0.08)
 	for s in strands:
 		draw_line(Vector2(s.x, s.y), Vector2(s.z, s.w), strand, 1.5)
 	for c in circles:
@@ -167,30 +173,45 @@ func _draw_clot() -> void:
 		draw_circle(p, c.z, fill)
 		draw_circle(p + Vector2(-c.z, -c.z) * 0.15, c.z * 0.55, inner)
 	for k in specks:
-		if lung:
+		if style == 1:
 			draw_arc(Vector2(k.x, k.y), k.z * 1.4, 0.0, TAU, 10, spec, 1.5)
 		else:
 			draw_circle(Vector2(k.x, k.y), k.z, spec)
 
 
 func _draw_plaque() -> void:
+	# Fatty plaque (bloodstream) or a pink fold of stomach lining dotted with gastric pits
+	var stomach := style == 2
+	var out_c := Color(0.7, 0.48, 0.14)
+	var fill := Color(0.95, 0.8, 0.4)
+	var inner := Color(0.98, 0.88, 0.55)
+	var cap := Color(0.9, 0.5, 0.45, 0.85)
+	if stomach:
+		out_c = Color(0.55, 0.18, 0.25)
+		fill = Color(0.95, 0.6, 0.62)
+		inner = Color(1.0, 0.78, 0.78)
+		cap = Color(1.0, 0.95, 0.6, 0.8)  # glossy mucus
 	for c in circles:
-		draw_circle(Vector2(c.x, c.y), c.z + 4.0, Color(0.7, 0.48, 0.14))
+		draw_circle(Vector2(c.x, c.y), c.z + 4.0, out_c)
 	for c in circles:
 		var p := Vector2(c.x, c.y)
-		draw_circle(p, c.z, Color(0.95, 0.8, 0.4))
-		draw_circle(p + Vector2(0, inward * c.z * 0.2), c.z * 0.62, Color(0.98, 0.88, 0.55))
+		draw_circle(p, c.z, fill)
+		draw_circle(p + Vector2(0, inward * c.z * 0.2), c.z * 0.62, inner)
 	for k in specks:
 		var p := Vector2(k.x, k.y)
 		var s := k.z
-		draw_colored_polygon(
-			PackedVector2Array([p + Vector2(0, -s), p + Vector2(s * 0.6, 0), p + Vector2(0, s), p + Vector2(-s * 0.6, 0)]),
-			Color(1.0, 0.96, 0.78, 0.9)
-		)
-	# Pinkish fibrous cap on the side facing the blood
+		if stomach:
+			draw_circle(p, s * 0.8, Color(0.62, 0.22, 0.3, 0.8))
+			draw_circle(p + Vector2(-1.0, -1.0), s * 0.3, Color(1.0, 0.85, 0.85, 0.8))
+		else:
+			draw_colored_polygon(
+				PackedVector2Array([p + Vector2(0, -s), p + Vector2(s * 0.6, 0), p + Vector2(0, s), p + Vector2(-s * 0.6, 0)]),
+				Color(1.0, 0.96, 0.78, 0.9)
+			)
+	# Cap on the side facing the blood
 	var main := circles[0]
 	var a0 := 0.0 if inward > 0.0 else PI
-	draw_arc(Vector2(main.x, main.y), main.z - 3.0, a0 + 0.2, a0 + PI - 0.2, 32, Color(0.9, 0.5, 0.45, 0.85), 3.0)
+	draw_arc(Vector2(main.x, main.y), main.z - 3.0, a0 + 0.2, a0 + PI - 0.2, 32, cap, 3.0)
 
 
 func _draw_cluster() -> void:
@@ -200,6 +221,15 @@ func _draw_cluster() -> void:
 
 
 func _draw_drifter() -> void:
+	if style == 2:  # frothy acid bubbles
+		for c in circles:
+			draw_circle(Vector2(c.x, c.y), c.z + 3.0, Color(0.3, 0.6, 0.15))
+		for c in circles:
+			var p := Vector2(c.x, c.y)
+			draw_circle(p, c.z, Color(0.75, 0.97, 0.45))
+			draw_circle(p, c.z * 0.7, Color(0.88, 1.0, 0.65, 0.7))
+			draw_arc(p, c.z * 0.6, PI * 1.1, PI * 1.75, 12, Color(1, 1, 1, 0.85), 3.0)
+		return
 	for c in circles:
 		draw_circle(Vector2(c.x, c.y), c.z + 3.0, Color(1.0, 0.55, 0.55))
 	for c in circles:
