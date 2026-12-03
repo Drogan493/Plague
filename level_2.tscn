@@ -1,0 +1,27 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://level.gd" id="1"]
+[ext_resource type="PackedScene" path="res://player.tscn" id="2"]
+
+[node name="Level2" type="Node2D"]
+script = ExtResource("1")
+level_name = "Level 2: The Lungs"
+level_length = 5500.0
+cell_count = 14
+required_infections = 10
+wbc_count = 5
+plaque_count = 7
+clot_count = 6
+drifter_count = 6
+flow_speed = 130.0
+seed_value = 4242
+style = 1
+breathing = true
+breath_period = 4.5
+plasma_color = Color(0.64, 0.1, 0.14, 1)
+wall_color = Color(0.88, 0.66, 0.7, 1)
+wall_edge_color = Color(1, 0.8, 0.82, 1)
+rbc_color = Color(0.95, 0.3, 0.28, 0.55)
+
+[node name="Player" parent="." instance=ExtResource("2")]
+position = Vector2(150, 0)
