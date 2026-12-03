@@ -30,6 +30,7 @@ var controls_enabled := true
 var invulnerable := false  # used while leaving the level
 var stamina := MAX_STAMINA
 var regen_delay_timer := 0.0
+var regen_rate := STAMINA_REGEN  # set by the level: later levels recover slower
 var low_flash := 0.0  # > 0 right after you try to dash without enough stamina
 
 
@@ -74,7 +75,7 @@ func _physics_process(delta: float) -> void:
 	regen_delay_timer = maxf(regen_delay_timer - delta, 0.0)
 	var could_dash := stamina >= DASH_COST
 	if regen_delay_timer <= 0.0 and dash_timer <= 0.0:
-		stamina = minf(stamina + STAMINA_REGEN * delta, MAX_STAMINA)
+		stamina = minf(stamina + regen_rate * delta, MAX_STAMINA)
 	if not could_dash and stamina >= DASH_COST:
 		SFX.play("dash_ready", -6.0)  # recovered enough for another dash
 

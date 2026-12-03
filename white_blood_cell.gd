@@ -22,6 +22,11 @@ var alert_timer := 0.0
 var time := 0.0
 var phase := 0.0
 var player: VirusPlayer
+# Tuned per level by the level script (the consts above are the defaults)
+var chase_speed := CHASE_SPEED
+var detect_range := DETECT_RANGE
+var lose_range := LOSE_RANGE
+var alert_time := ALERT_TIME
 
 
 func _ready() -> void:
@@ -55,17 +60,17 @@ func _physics_process(delta: float) -> void:
 				wander_dir = Vector2.from_angle(randf() * TAU)
 				wander_timer = randf_range(1.5, 3.0)
 			desired = wander_dir * WANDER_SPEED + Vector2(flow, 0.0)
-			if dist < DETECT_RANGE:
+			if dist < detect_range:
 				state = State.ALERT
-				alert_timer = ALERT_TIME
+				alert_timer = alert_time
 				SFX.play_at("wbc_alert", global_position, 900.0, -2.0)
 		State.ALERT:
 			alert_timer -= delta
 			if alert_timer <= 0.0:
 				state = State.CHASE
 		State.CHASE:
-			desired = global_position.direction_to(player.global_position) * CHASE_SPEED
-			if dist > LOSE_RANGE:
+			desired = global_position.direction_to(player.global_position) * chase_speed
+			if dist > lose_range:
 				state = State.WANDER
 
 	velocity = velocity.move_toward(desired, ACCEL * delta)

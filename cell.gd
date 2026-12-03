@@ -14,6 +14,7 @@ var time := 0.0
 var phase := 0.0
 var player: VirusPlayer
 var slide_dir := 1.0  # which way this cell slides when it bumps into something
+var drift_mult := 1.0  # set by the level: later levels drift faster
 var body_color := Color(0.66, 0.55, 0.92)  # healthy colour, set by the level (cell_color)
 
 
@@ -32,7 +33,7 @@ func _process(delta: float) -> void:
 	time += delta
 
 	# Drift with the blood flow and bob gently. Infected cells slow down.
-	position.x += drift * delta * (0.35 if is_infected else 1.0)
+	position.x += drift * drift_mult * delta * (0.35 if is_infected else 1.0)
 	if world_rect.size.x > 0.0 and position.x > world_rect.end.x - radius:
 		position.x = world_rect.position.x + radius
 	var bob := sin(time * 0.9 + phase) * 16.0

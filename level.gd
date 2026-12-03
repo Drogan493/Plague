@@ -14,6 +14,13 @@ const STAMINA_BAR_W := 220.0
 ## How many cells must be infected before the exit opens (0 = always open).
 @export var required_infections := 8
 @export var wbc_count := 3
+@export_group("Difficulty")
+@export var wbc_speed := 270.0  ## chase speed. You walk at 320, so below that you can outwalk them; above it you need dashes and obstacles
+@export var wbc_detect_range := 380.0  ## how close you can get before they notice you
+@export var wbc_alert_time := 0.45  ## the warning pause (the "!") before they start chasing
+@export var wbc_lose_range := 640.0  ## how far you have to get before they give up
+@export var cell_drift_mult := 1.0  ## how fast the cells you're hunting drift away
+@export var stamina_regen := 22.0  ## stamina per second (lower = fewer dashes)
 @export_group("Obstacles")
 @export var plaque_count := 5  ## things growing out of the walls (plaque / air sacs / stomach folds)
 @export var clot_count := 4  ## static knots (blood clots / mucus / food)
@@ -58,6 +65,7 @@ func _ready() -> void:
 	exit_open = required_infections <= 0
 
 	player.bounds = world
+	player.regen_rate = stamina_regen
 	player.set_camera_limits(world.grow(40.0))
 	player.died.connect(_on_player_died)
 
@@ -186,6 +194,7 @@ func _spawn_cells() -> void:
 		cell.position = pos
 		cell.world_rect = world
 		cell.body_color = cell_color
+		cell.drift_mult = cell_drift_mult
 		cell.infected.connect(_on_cell_infected)
 		add_child(cell)
 
@@ -197,6 +206,10 @@ func _spawn_wbcs() -> void:
 		wbc.position = pos
 		wbc.world_rect = world
 		wbc.flow = flow_speed * 0.4
+		wbc.chase_speed = wbc_speed
+		wbc.detect_range = wbc_detect_range
+		wbc.alert_time = wbc_alert_time
+		wbc.lose_range = wbc_lose_range
 		add_child(wbc)
 
 
