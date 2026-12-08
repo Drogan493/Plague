@@ -45,7 +45,7 @@ func is_chasing() -> bool:
 func _physics_process(delta: float) -> void:
 	time += delta
 
-	var target_alive := player != null and not player.dead
+	var target_alive := player != null and not player.dead and not player.is_shielded()
 	var dist := INF
 	if target_alive:
 		dist = global_position.distance_to(player.global_position)

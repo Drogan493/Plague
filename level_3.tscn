@@ -6,6 +6,7 @@
 [node name="Level3" type="Node2D"]
 script = ExtResource("1")
 level_name = "Level 3: The Stomach"
+next_level = "res://level_4.tscn"
 level_length = 6000.0
 cell_count = 15
 required_infections = 13

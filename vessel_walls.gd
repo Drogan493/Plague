@@ -3,6 +3,7 @@ extends Node2D
 ## The top and bottom walls of the vessel. Only the part near the camera is drawn.
 ##  style 0 (bloodstream): flat, cartoony coral wall with dark outlines and little sparkles.
 ##  style 1 (lung): soft salmon tissue with gentle folds. Can "breathe" (swell outward).
+##  style 3 (heart): dark red heart muscle with glowing conduction fibres that flash with every heartbeat.
 ##  style 2 (stomach): pink wall with rounded folds (rugae). Can churn (swell outward) like the lungs breathe.
 
 var world := Rect2()
@@ -30,6 +31,8 @@ func _process(delta: float) -> void:
 
 
 func _breath() -> float:
+	if style == 3:
+		return Obstacle.beat_value(breath_period)  # heartbeat: lub-dub, then rest
 	return 0.5 + 0.5 * sin(time * TAU / breath_period)  # 0 = exhaled, 1 = inhaled
 
 
@@ -75,6 +78,8 @@ func _draw_wall(top: bool) -> void:
 		_draw_lung_wall(out, edge_y, x_lo, x_hi)
 	elif style == 2:
 		_draw_stomach_wall(out, edge_y, x_lo, x_hi)
+	elif style == 3:
+		_draw_heart_wall(out, edge_y, x_lo, x_hi)
 	else:
 		_draw_blood_wall(out, edge_y, x_lo, x_hi)
 
@@ -126,3 +131,30 @@ func _draw_stomach_wall(out: float, edge_y: float, x_lo: float, x_hi: float) -> 
 	# Thick cartoon outlines
 	draw_polyline(_line(x_lo, x_hi, edge_y, out, 34.0), edge_color, 4.0)
 	draw_polyline(_line(x_lo, x_hi, edge_y, out, 0.0, 0.0, 12.0), edge_color, 5.0)
+
+
+func _draw_heart_wall(out: float, edge_y: float, x_lo: float, x_hi: float) -> void:
+	var beat := _breath()
+
+	# Deep muscle with big soft swirls
+	_band(x_lo, x_hi, edge_y, out, 34.0, 450.0, wall_color.darkened(0.45))
+	for k in 3:
+		draw_polyline(_line(x_lo, x_hi, edge_y, out, 110.0 + k * 100.0, 40.0), Color(wall_color.darkened(0.6), 0.3), 36.0)
+
+	# The heart wall, with muscle fibres running along it
+	_band(x_lo, x_hi, edge_y, out, 0.0, 34.0, wall_color)
+	for k in 3:
+		draw_polyline(_line(x_lo, x_hi, edge_y, out, 8.0 + k * 9.0, 3.0), Color(wall_color.lightened(0.2), 0.4), 2.0)
+
+	# The heart's wiring (Purkinje fibres), brightening on every beat
+	draw_polyline(_line(x_lo, x_hi, edge_y, out, 16.0, 4.0), Color(1.0, 0.9, 0.5, 0.55 + 0.4 * beat), 3.0)
+	var i0 := int(floor(x_lo / 120.0))
+	for i in range(i0, i0 + 16):
+		var nx := i * 120.0 + fmod(absf(i * 53.0), 50.0)
+		var ny := edge_y + _wob(nx) + out * (16.0 + sin(nx * 0.02 + 16.0) * 4.0)
+		draw_circle(Vector2(nx, ny), 5.0 + 3.0 * beat, Color(1.0, 0.95, 0.65))
+
+	# Outlines, plus a flash along the inner surface on each beat
+	draw_polyline(_line(x_lo, x_hi, edge_y, out, 34.0), edge_color, 4.0)
+	draw_polyline(_line(x_lo, x_hi, edge_y, out, 0.0), Color(1.0, 0.6, 0.6, 0.12 + 0.3 * beat), 14.0)
+	draw_polyline(_line(x_lo, x_hi, edge_y, out, 0.0), edge_color, 5.0)

@@ -5,11 +5,6 @@ extends Node2D
 const CELL_SCENE := preload("res://cell.tscn")
 const WBC_SCENE := preload("res://white_blood_cell.tscn")
 const STAMINA_BAR_W := 220.0
-const MAX_LIVES := 3
-const FIRST_LEVEL := "res://level_1.tscn"
-
-## Shared by every level (static), so it survives scene reloads and level changes.
-static var lives := MAX_LIVES
 
 @export var level_name := "The Bloodstream"
 ## Scene to load when the player leaves through the exit. Empty = this is the last level.
@@ -25,14 +20,15 @@ static var lives := MAX_LIVES
 @export var wbc_alert_time := 0.45  ## the warning pause (the "!") before they start chasing
 @export var wbc_lose_range := 640.0  ## how far you have to get before they give up
 @export var cell_drift_mult := 1.0  ## how fast the cells you're hunting drift away
+@export var starting_lives := 3  ## lives you begin the game with (lives carry over between levels, so only the first level's value matters)
 @export var stamina_regen := 22.0  ## stamina per second (lower = fewer dashes)
 @export_group("Obstacles")
-@export var plaque_count := 5  ## things growing out of the walls (plaque / air sacs / stomach folds)
+@export var plaque_count := 5  ## things on the walls (plaque / air sacs / stomach folds / heart valves)
 @export var clot_count := 4  ## static knots (blood clots / mucus / food)
 @export var drifter_count := 4  ## red blood cell clumps drifting with the flow
 @export_group("Look")
-@export_enum("Bloodstream", "Lung", "Stomach") var style := 0
-@export var breathing := false  ## walls swell in and out (breathing lungs, churning stomach)
+@export_enum("Bloodstream", "Lung", "Stomach", "Heart") var style := 0
+@export var breathing := false  ## walls swell in and out (breathing lungs, churning stomach, beating heart)
 @export var breath_period := 4.5
 @export var flow_speed := 90.0
 @export var seed_value := 1337
@@ -54,13 +50,14 @@ var rng := RandomNumberGenerator.new()
 var taken: Array[Vector3] = []  # x, y, radius of everything already placed
 
 var counter_label: Label
-var lives_label: Label
-var game_over := false
 var hint_label: Label
 var banner_label: Label
 var fade_rect: ColorRect
 var banner_tween: Tween
 var stamina_fill: ColorRect
+var lives_display: Control
+var can_restart := false  # R only works after game over (or the final level)
+var game_over := false  # out of lives: R sends you back to level 1
 
 @onready var player: VirusPlayer = $Player
 
@@ -71,6 +68,8 @@ func _ready() -> void:
 	required_infections = mini(required_infections, cell_count)
 	exit_open = required_infections <= 0
 
+	if GameState.lives < 0:  # a new game: set the lives. Otherwise keep the ones carried over from the last level
+		GameState.lives = starting_lives
 	player.bounds = world
 	player.regen_rate = stamina_regen
 	player.set_camera_limits(world.grow(40.0))
@@ -119,6 +118,14 @@ func _build_background() -> void:
 		_add_layer(BgLayer.Kind.FOOD, 1.0, -22, 120.0, 10.0, 20.0, Color(1, 1, 1, 1), flow_speed)
 		_add_layer(BgLayer.Kind.BUBBLE, 1.0, -21, 70.0, 6.0, 16.0, Color(1, 1, 1, 0.8), flow_speed * 0.7)
 		_add_layer(BgLayer.Kind.BUBBLE, 1.5, 20, 700.0, 40.0, 70.0, Color(1, 1, 1, 0.25), flow_speed * 0.9, 400.0)
+	elif style == 3:
+		# Heart: dense, fast-flowing blood full of cells, over deep red bokeh
+		_add_layer(BgLayer.Kind.BLUR, 0.3, -29, 120.0, 50.0, 110.0, Color(0.55, 0.08, 0.14, 0.25), flow_speed * 0.2)
+		_add_layer(BgLayer.Kind.CARTOON, 0.5, -28, 60.0, 8.0, 14.0, Color(1, 1, 1, 0.35), flow_speed * 0.5)
+		_add_layer(BgLayer.Kind.STREAK, 1.0, -24, 60.0, 70.0, 200.0, Color(1.0, 0.8, 0.8, 0.14), flow_speed * 2.5)
+		_add_layer(BgLayer.Kind.CARTOON, 1.0, -22, 45.0, 10.0, 22.0, Color(1, 1, 1, 1), flow_speed)
+		_add_layer(BgLayer.Kind.SPECK, 1.0, -20, 35.0, 1.5, 3.5, Color(1.0, 0.9, 0.7, 0.9), flow_speed * 0.9)
+		_add_layer(BgLayer.Kind.CARTOON, 1.35, 20, 700.0, 24.0, 36.0, Color(1, 1, 1, 0.25), flow_speed * 1.2)
 	else:
 		_add_layer(BgLayer.Kind.BLUR, 0.35, -28, 130.0, 45.0, 90.0, Color(1.0, 0.95, 0.9, 0.18), flow_speed * 0.3)
 		_add_layer(BgLayer.Kind.CARTOON, 0.65, -26, 110.0, 10.0, 18.0, Color(white, 0.5), flow_speed * 0.6)
@@ -178,17 +185,19 @@ func _pick(count: int, x_min: float, x_max: float, y_min: float, y_max: float, m
 func _add_obstacle(kind: Obstacle.Kind, pos: Vector2, on_top: bool = true) -> void:
 	var o := Obstacle.new()
 	o.setup(kind, pos, rng, world, flow_speed, on_top, style)
+	o.beat_period = breath_period  # valves beat in time with the walls
 	add_child(o)
 
 
 func _spawn_obstacles() -> void:
 	var x_max := world.end.x - 450.0
-	var plaque_radius := 150.0 if style == 1 else 120.0  # air sac clusters reach further out
+	var plaque_radius := 150.0 if style == 1 else (170.0 if style == 3 else 120.0)  # air sacs and valves reach further out
+	var wall_kind := Obstacle.Kind.VALVE if style == 3 else Obstacle.Kind.PLAQUE
 	for i in plaque_count:
 		var on_top := i % 2 == 0
 		var y := -350.0 if on_top else 350.0
 		for pos in _pick(1, 500.0, x_max, y, y, plaque_radius):
-			_add_obstacle(Obstacle.Kind.PLAQUE, pos, on_top)
+			_add_obstacle(wall_kind, pos, on_top)
 	for pos in _pick(clot_count, 700.0, x_max, -300.0, 300.0, 80.0):
 		_add_obstacle(Obstacle.Kind.CLOT, pos)
 	for pos in _pick(drifter_count, 700.0, x_max, -300.0, 300.0, 70.0):
@@ -248,8 +257,6 @@ func _build_hud() -> void:
 	add_child(hud)
 	counter_label = _make_label(hud, 26)
 	counter_label.position = Vector2(24, 16)
-	lives_label = _make_label(hud, 26)
-	lives_label.position = Vector2(24, 128)
 
 	# Stamina bar (a tick marks how much one dash costs)
 	var bar := ColorRect.new()
@@ -269,6 +276,13 @@ func _build_hud() -> void:
 	var dash_label := _make_label(hud, 16)
 	dash_label.text = "DASH"
 	dash_label.position = Vector2(STAMINA_BAR_W + 34.0, 94)
+
+	# Lives: one little virus per life
+	lives_display = Control.new()
+	lives_display.position = Vector2(24, 124)
+	lives_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lives_display.draw.connect(_draw_lives)
+	hud.add_child(lives_display)
 
 	hint_label = _make_label(hud, 20)
 	_fill_rect(hint_label)
@@ -294,7 +308,6 @@ func _build_hud() -> void:
 	banner_label.modulate.a = 0.0
 
 	_update_counter()
-	_update_lives()
 
 
 func _make_label(parent: Node, size: int) -> Label:
@@ -309,10 +322,6 @@ func _make_label(parent: Node, size: int) -> Label:
 func _fill_rect(l: Label) -> void:
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-
-
-func _update_lives() -> void:
-	lives_label.text = "Lives: %d / %d" % [maxi(lives, 0), MAX_LIVES]
 
 
 func _update_counter() -> void:
@@ -355,14 +364,35 @@ func _on_cell_infected() -> void:
 	_update_counter()
 
 
+func _draw_lives() -> void:
+	for i in maxi(starting_lives, GameState.lives):
+		var c := Vector2(14 + i * 34, 14)
+		var a := 1.0 if i < GameState.lives else 0.25  # lost lives fade out
+		for k in 8:
+			var d := Vector2.from_angle(k * TAU / 8.0)
+			lives_display.draw_line(c + d * 8.0, c + d * 15.0, Color(0.1, 0.3, 0.18, a), 5.0)
+			lives_display.draw_line(c + d * 8.0, c + d * 15.0, Color(0.3, 0.85, 0.45, a), 3.0)
+		lives_display.draw_circle(c, 11.0, Color(0.1, 0.3, 0.18, a))
+		lives_display.draw_circle(c, 9.0, Color(0.25, 0.75, 0.4, a))
+		lives_display.draw_circle(c, 5.0, Color(0.55, 1.0, 0.6, a))
+
+
 func _on_player_died() -> void:
-	lives -= 1
-	_update_lives()
-	if lives <= 0:
-		game_over = true
-		_show_banner("GAME OVER\nOut of lives\n\n(press R to restart from stage 1)")
+	GameState.lives -= 1
+	lives_display.queue_redraw()
+	if GameState.lives > 0:
+		var left := "%d %s left" % [GameState.lives, "life" if GameState.lives == 1 else "lives"]
+		_show_banner("DESTROYED BY THE IMMUNE SYSTEM\n%s" % left, 1.2)
+		get_tree().create_timer(1.4).timeout.connect(_respawn_player)
 	else:
-		_show_banner("DESTROYED BY THE IMMUNE SYSTEM\n%d %s left\n\n(press R to retry)" % [lives, "life" if lives == 1 else "lives"])
+		can_restart = true
+		game_over = true
+		_show_banner("GAME OVER\nYou ran out of lives\n\n(press R to go back to Level 1)")
+
+
+func _respawn_player() -> void:
+	player.respawn(player.position)  # right where you died, protected for a few seconds
+	SFX.play_ambient("ambient_lung" if style == 1 else "ambient_artery")  # bring the ambient back up
 
 
 func _exit_level() -> void:
@@ -371,8 +401,8 @@ func _exit_level() -> void:
 	player.invulnerable = true
 	SFX.play("level_complete")
 	if next_level == "":
-		game_over = true  # R starts a fresh run
-		_show_banner("LEVEL COMPLETE\nMore of the body coming soon...\n\n(press R to replay from stage 1)")
+		can_restart = true
+		_show_banner("LEVEL COMPLETE\nMore of the body coming soon...\n\n(press R to replay)")
 		return
 	_show_banner("Leaving %s..." % level_name)
 	SFX.fade_out_ambient(1.2)
@@ -382,12 +412,12 @@ func _exit_level() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.keycode == KEY_R:
+	if can_restart and event is InputEventKey and event.pressed and event.keycode == KEY_R:
+		GameState.lives = -1  # fresh lives for the new run
 		if game_over:
-			lives = MAX_LIVES
-			get_tree().change_scene_to_file(FIRST_LEVEL)
+			get_tree().change_scene_to_file(GameState.FIRST_LEVEL)  # out of lives: start over from the beginning
 		else:
-			get_tree().reload_current_scene()
+			get_tree().reload_current_scene()  # replaying after finishing the last level
 
 
 func _process(delta: float) -> void:

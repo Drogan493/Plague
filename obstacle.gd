@@ -3,10 +3,11 @@ extends Node2D
 ## Solid things in the vessel you have to swim around.
 ##  CLOT:    a static knot of stuff (bloodstream: blood clot, lungs: green mucus, stomach: lump of food).
 ##  PLAQUE:  something growing out of the wall (bloodstream: fatty plaque, lungs: air sacs on a stalk, stomach: a pink fold).
-##  DRIFTER: a clump drifting with the flow (red blood cells, or frothy acid bubbles in the stomach).
+##  DRIFTER: a clump drifting with the flow (red blood cells, frothy acid bubbles in the stomach, dark clots in the heart).
+##  VALVE:   (heart) a flap on the wall that swings open and shut with the heartbeat. Time your crossing!
 ## Collision is simple circle push-out: see push_out(), used by the player, white blood cells and cells.
 
-enum Kind { CLOT, PLAQUE, DRIFTER }
+enum Kind { CLOT, PLAQUE, DRIFTER, VALVE }
 
 var kind := Kind.CLOT
 var style := 0  # 0 = bloodstream, 1 = lung, 2 = stomach
@@ -22,6 +23,10 @@ var strands: Array[Vector4] = []  # clot strands: x1, y1, x2, y2
 var specks: Array[Vector3] = []  # platelets / crystals / bubbles: local x, y, size
 var sacs: Array[Vector4] = []  # lung cluster: x, y, radius, phase
 var stalk_to := Vector2.ZERO
+var beat_period := 1.1  # set by the level (seconds per heartbeat)
+var beat_offset := 0.0  # so the valves don't all open at once
+var valve_flip := 1.0  # which way the flap points along the wall
+var valve_dir := Vector2.RIGHT
 
 
 func setup(k: Kind, pos: Vector2, rng: RandomNumberGenerator, world: Rect2, flow_speed: float, on_top: bool = true, art_style: int = 0) -> void:
@@ -65,6 +70,15 @@ func setup(k: Kind, pos: Vector2, rng: RandomNumberGenerator, world: Rect2, flow
 					var p := Vector2.from_angle(rng.randf() * TAU) * r * rng.randf_range(0.1, 0.8)
 					specks.append(Vector3(p.x, inward * r * 0.15 + p.y, rng.randf_range(4.0, 9.0)))
 
+		Kind.VALVE:
+			inward = 1.0 if on_top else -1.0
+			position.y = world.position.y if on_top else world.end.y
+			valve_flip = 1.0 if rng.randf() < 0.5 else -1.0
+			beat_offset = rng.randf() * 0.35
+			for i in 5:
+				circles.append(Vector3(0, 0, 26.0 - i * 3.0))
+			_update_valve()
+
 		Kind.DRIFTER:
 			blocks_cells = false
 			base_y = pos.y
@@ -94,11 +108,33 @@ func _add_sac(pos: Vector2, r: float, rng: RandomNumberGenerator) -> void:
 	circles.append(Vector3(pos.x, pos.y, r))
 
 
+## 0..1 heartbeat curve: a strong "lub", a weaker "dub", then rest. Shared by the walls and valves so they stay in sync.
+static func beat_value(period: float, offset: float = 0.0) -> float:
+	var ph := fmod(Time.get_ticks_msec() / 1000.0 / period + offset, 1.0)
+	var lub := sin(PI * clampf(ph / 0.2, 0.0, 1.0))
+	var dub := 0.7 * sin(PI * clampf((ph - 0.3) / 0.15, 0.0, 1.0))
+	return maxf(lub, dub)
+
+
+## The flap lies along the wall at rest and swings out into the blood on each beat.
+func _update_valve() -> void:
+	var open := beat_value(beat_period, beat_offset)
+	var ang := inward * lerpf(0.25, 1.3, open)
+	valve_dir = Vector2(cos(ang) * valve_flip, sin(ang))
+	for i in circles.size():
+		var d := 34.0 + i * 38.0
+		circles[i] = Vector3(valve_dir.x * d, valve_dir.y * d, 26.0 - i * 3.0)
+
+
 func _ready() -> void:
 	add_to_group("obstacles")
 
 
 func _process(delta: float) -> void:
+	if kind == Kind.VALVE:
+		_update_valve()
+		queue_redraw()
+		return
 	if kind != Kind.DRIFTER:
 		return
 	time += delta
@@ -142,6 +178,8 @@ func _draw() -> void:
 				_draw_cluster()
 			else:
 				_draw_plaque()
+		Kind.VALVE:
+			_draw_valve()
 		Kind.DRIFTER:
 			_draw_drifter()
 
@@ -164,6 +202,12 @@ func _draw_clot() -> void:
 		fill = Color(0.62, 0.42, 0.22)
 		inner = Color(0.78, 0.58, 0.34)
 		spec = Color(0.3, 0.17, 0.08)
+	elif style == 3:  # a glob of yellow fat, easy to spot against the red
+		strand = Color(1.0, 0.95, 0.6, 0.6)
+		rim = Color(0.75, 0.5, 0.1)
+		fill = Color(0.98, 0.85, 0.45)
+		inner = Color(1.0, 0.93, 0.65)
+		spec = Color(0.85, 0.6, 0.2)
 	for s in strands:
 		draw_line(Vector2(s.x, s.y), Vector2(s.z, s.w), strand, 1.5)
 	for c in circles:
@@ -230,6 +274,15 @@ func _draw_drifter() -> void:
 			draw_circle(p, c.z * 0.7, Color(0.88, 1.0, 0.65, 0.7))
 			draw_arc(p, c.z * 0.6, PI * 1.1, PI * 1.75, 12, Color(1, 1, 1, 0.85), 3.0)
 		return
+	if style == 3:  # dark blood clots
+		for c in circles:
+			draw_circle(Vector2(c.x, c.y), c.z + 3.0, Color(1.0, 0.7, 0.75))
+		for c in circles:
+			var p := Vector2(c.x, c.y)
+			draw_circle(p, c.z, Color(0.36, 0.07, 0.22))
+			draw_circle(p, c.z * 0.6, Color(0.52, 0.14, 0.34))
+			draw_arc(p, c.z * 0.8, PI * 1.1, PI * 1.75, 12, Color(1.0, 0.8, 0.85, 0.7), 2.5)
+		return
 	for c in circles:
 		draw_circle(Vector2(c.x, c.y), c.z + 3.0, Color(1.0, 0.55, 0.55))
 	for c in circles:
@@ -237,3 +290,18 @@ func _draw_drifter() -> void:
 		draw_circle(p, c.z, Color(0.78, 0.12, 0.16))
 		draw_circle(p, c.z * 0.55, Color(0.58, 0.07, 0.11))
 		draw_arc(p, c.z * 0.8, PI * 1.1, PI * 1.75, 12, Color(1.0, 0.7, 0.7, 0.6), 2.5)
+
+
+func _draw_valve() -> void:
+	# Strings (chordae tendineae) tying the flap to the wall
+	for i in [1, 3]:
+		var c := circles[i]
+		for off in [-50.0, 30.0]:
+			draw_line(Vector2(c.x, c.y), Vector2(off * valve_flip, -inward * 12.0), Color(1, 1, 1, 0.7), 2.0)
+	# The flap itself: a chain of shrinking circles in pale valve tissue
+	for c in circles:
+		draw_circle(Vector2(c.x, c.y), c.z + 3.0, Color(0.3, 0.05, 0.12))
+	for c in circles:
+		var p := Vector2(c.x, c.y)
+		draw_circle(p, c.z, Color(0.98, 0.85, 0.85))
+		draw_circle(p, c.z * 0.55, Color(0.95, 0.7, 0.72))

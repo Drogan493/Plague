@@ -13,6 +13,7 @@ const DASH_COOLDOWN := 0.35  # short: stamina is what limits dashing now
 const RADIUS := 18.0
 const DASH_INFECT_BONUS := 16.0  # touch range grows while dashing
 const MAX_STAMINA := 100.0
+const RESPAWN_SHIELD := 3.0  # seconds of protection after losing a life
 const DASH_COST := 35.0  # roughly two dashes from full, then you have to wait
 const STAMINA_REGEN := 22.0  # per second
 const REGEN_DELAY := 0.8  # seconds after a dash before stamina starts coming back
@@ -28,6 +29,7 @@ var camera: Camera2D
 var dead := false
 var controls_enabled := true
 var invulnerable := false  # used while leaving the level
+var shield_timer := 0.0  # > 0 while protected after a respawn
 var stamina := MAX_STAMINA
 var regen_delay_timer := 0.0
 var regen_rate := STAMINA_REGEN  # set by the level: later levels recover slower
@@ -63,6 +65,11 @@ func infect_radius() -> float:
 func _physics_process(delta: float) -> void:
 	if dead:
 		return
+
+	# Respawn shield: blink while it lasts
+	if shield_timer > 0.0:
+		shield_timer -= delta
+	modulate.a = 0.4 if shield_timer > 0.0 and int(shield_timer * 8.0) % 2 == 0 else 1.0
 
 	var input := Vector2.ZERO
 	if controls_enabled:
@@ -117,8 +124,25 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 
+func is_shielded() -> bool:
+	return shield_timer > 0.0
+
+
+## Come back to life where you died, protected for a few seconds.
+func respawn(pos: Vector2) -> void:
+	dead = false
+	position = pos
+	velocity = Vector2.ZERO
+	dash_timer = 0.0
+	cooldown_timer = 0.0
+	stamina = MAX_STAMINA
+	trail.clear()
+	shield_timer = RESPAWN_SHIELD
+	queue_redraw()
+
+
 func die() -> void:
-	if dead or invulnerable:
+	if dead or invulnerable or shield_timer > 0.0:
 		return
 	dead = true
 	SFX.play("die")
@@ -172,6 +196,9 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, RADIUS + 3.0, Color(0.1, 0.3, 0.18))
 	draw_circle(Vector2.ZERO, RADIUS, Color(0.25, 0.75, 0.4))
 	draw_circle(Vector2.ZERO, RADIUS * 0.55, Color(0.55, 1.0, 0.6))
+
+	if shield_timer > 0.0:
+		draw_arc(Vector2.ZERO, RADIUS + 26.0, 0.0, TAU, 32, Color(0.6, 0.9, 1.0, 0.7), 3.0)
 
 	# Stamina ring around the virus while it's recovering
 	if stamina < MAX_STAMINA:
