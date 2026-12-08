@@ -5,6 +5,11 @@ extends Node2D
 const CELL_SCENE := preload("res://cell.tscn")
 const WBC_SCENE := preload("res://white_blood_cell.tscn")
 const STAMINA_BAR_W := 220.0
+const MAX_LIVES := 3
+const FIRST_LEVEL := "res://level_1.tscn"
+
+## Shared by every level (static), so it survives scene reloads and level changes.
+static var lives := MAX_LIVES
 
 @export var level_name := "The Bloodstream"
 ## Scene to load when the player leaves through the exit. Empty = this is the last level.
@@ -49,6 +54,8 @@ var rng := RandomNumberGenerator.new()
 var taken: Array[Vector3] = []  # x, y, radius of everything already placed
 
 var counter_label: Label
+var lives_label: Label
+var game_over := false
 var hint_label: Label
 var banner_label: Label
 var fade_rect: ColorRect
@@ -241,6 +248,8 @@ func _build_hud() -> void:
 	add_child(hud)
 	counter_label = _make_label(hud, 26)
 	counter_label.position = Vector2(24, 16)
+	lives_label = _make_label(hud, 26)
+	lives_label.position = Vector2(24, 128)
 
 	# Stamina bar (a tick marks how much one dash costs)
 	var bar := ColorRect.new()
@@ -285,6 +294,7 @@ func _build_hud() -> void:
 	banner_label.modulate.a = 0.0
 
 	_update_counter()
+	_update_lives()
 
 
 func _make_label(parent: Node, size: int) -> Label:
@@ -299,6 +309,10 @@ func _make_label(parent: Node, size: int) -> Label:
 func _fill_rect(l: Label) -> void:
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+func _update_lives() -> void:
+	lives_label.text = "Lives: %d / %d" % [maxi(lives, 0), MAX_LIVES]
 
 
 func _update_counter() -> void:
@@ -342,7 +356,13 @@ func _on_cell_infected() -> void:
 
 
 func _on_player_died() -> void:
-	_show_banner("DESTROYED BY THE IMMUNE SYSTEM\n\n(press R to retry)")
+	lives -= 1
+	_update_lives()
+	if lives <= 0:
+		game_over = true
+		_show_banner("GAME OVER\nOut of lives\n\n(press R to restart from stage 1)")
+	else:
+		_show_banner("DESTROYED BY THE IMMUNE SYSTEM\n%d %s left\n\n(press R to retry)" % [lives, "life" if lives == 1 else "lives"])
 
 
 func _exit_level() -> void:
@@ -351,7 +371,8 @@ func _exit_level() -> void:
 	player.invulnerable = true
 	SFX.play("level_complete")
 	if next_level == "":
-		_show_banner("LEVEL COMPLETE\nMore of the body coming soon...\n\n(press R to replay)")
+		game_over = true  # R starts a fresh run
+		_show_banner("LEVEL COMPLETE\nMore of the body coming soon...\n\n(press R to replay from stage 1)")
 		return
 	_show_banner("Leaving %s..." % level_name)
 	SFX.fade_out_ambient(1.2)
@@ -362,7 +383,11 @@ func _exit_level() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_R:
-		get_tree().reload_current_scene()
+		if game_over:
+			lives = MAX_LIVES
+			get_tree().change_scene_to_file(FIRST_LEVEL)
+		else:
+			get_tree().reload_current_scene()
 
 
 func _process(delta: float) -> void:
