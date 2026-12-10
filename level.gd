@@ -57,6 +57,7 @@ var banner_tween: Tween
 var stamina_fill: ColorRect
 var lives_display: Control
 var can_restart := false  # R only works after game over (or the final level)
+var bonus_life_given := false  # one extra life per stage for infecting every cell
 var game_over := false  # out of lives: R sends you back to level 1
 
 @onready var player: VirusPlayer = $Player
@@ -361,6 +362,13 @@ func _on_cell_infected() -> void:
 		exit_open = true
 		SFX.play("exit_open")
 		_show_hint("The exit is open! Swim to the end of the vessel  >>>", 5.0)
+	# Infected every single cell in the stage: bonus life
+	if not bonus_life_given and infected_count >= get_tree().get_nodes_in_group("cells").size():
+		bonus_life_given = true
+		GameState.lives += 1
+		lives_display.queue_redraw()
+		SFX.play("level_start", -2.0)
+		_show_banner("ALL CELLS INFECTED!\n+1 LIFE", 2.0)
 	_update_counter()
 
 
