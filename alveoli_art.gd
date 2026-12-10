@@ -16,7 +16,8 @@ static func draw_stalk(c: CanvasItem, from: Vector2, to: Vector2, width: float, 
 	c.draw_circle(to, width * 0.5, fill)
 
 
-static func draw_sac(c: CanvasItem, p: Vector2, r: float, ph: float, alpha: float) -> void:
+## `lite` skips the capillary web: used for the faded background clusters where you can't see it anyway.
+static func draw_sac(c: CanvasItem, p: Vector2, r: float, ph: float, alpha: float, lite: bool = false) -> void:
 	var tone := 0.05 * sin(ph * 3.0)
 	var base := Color(0.93, 0.74, 0.62, alpha)
 	base = base.lightened(tone) if tone >= 0.0 else base.darkened(-tone)
@@ -27,6 +28,8 @@ static func draw_sac(c: CanvasItem, p: Vector2, r: float, ph: float, alpha: floa
 	c.draw_circle(p, r, base)
 	c.draw_circle(p + Vector2(r * 0.15, r * 0.2), r * 0.7, Color(0.88, 0.62, 0.52, alpha * 0.6))  # shading
 	c.draw_circle(p + Vector2(-r * 0.3, -r * 0.3), r * 0.28, Color(1.0, 0.92, 0.82, alpha * 0.55))  # highlight
+	if lite:
+		return
 	c.draw_arc(p, r, 0.0, TAU, 24, web, w * 1.4)
 
 	# Capillary web: a loose ring of nodes joined to each other and to the rim
@@ -39,9 +42,9 @@ static func draw_sac(c: CanvasItem, p: Vector2, r: float, ph: float, alpha: floa
 		c.draw_line(pts[k], p + (pts[k] - p).normalized() * r, web, w)
 
 
-static func draw_cluster(c: CanvasItem, center: Vector2, scale: float, ph: float, alpha: float) -> void:
-	draw_sac(c, center, scale * 0.6, ph, alpha)
+static func draw_cluster(c: CanvasItem, center: Vector2, scale: float, ph: float, alpha: float, lite: bool = false) -> void:
+	draw_sac(c, center, scale * 0.6, ph, alpha, lite)
 	for i in 5 + int(ph * 10.0) % 4:
 		var ang := ph * (i + 1.0) * 2.3 + i * 2.4
 		var r := scale * (0.4 + 0.18 * fmod(i * 0.61 + ph, 1.0))
-		draw_sac(c, center + Vector2.from_angle(ang) * (scale * 0.3 + r * 0.8), r, ph + i * 1.3, alpha)
+		draw_sac(c, center + Vector2.from_angle(ang) * (scale * 0.3 + r * 0.8), r, ph + i * 1.3, alpha, lite)

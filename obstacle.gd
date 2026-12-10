@@ -27,6 +27,10 @@ var beat_period := 1.1  # set by the level (seconds per heartbeat)
 var beat_offset := 0.0  # so the valves don't all open at once
 var valve_flip := 1.0  # which way the flap points along the wall
 var valve_dir := Vector2.RIGHT
+var bound_r := 0.0  # how far any of its circles reaches from the node (lets push_out skip far-away obstacles)
+
+static var _cache_frame := -1
+static var _cache: Array[Obstacle] = []  # every obstacle, rebuilt once per frame instead of once per caller
 
 
 func setup(k: Kind, pos: Vector2, rng: RandomNumberGenerator, world: Rect2, flow_speed: float, on_top: bool = true, art_style: int = 0) -> void:
@@ -124,16 +128,25 @@ func _update_valve() -> void:
 	for i in circles.size():
 		var d := 34.0 + i * 38.0
 		circles[i] = Vector3(valve_dir.x * d, valve_dir.y * d, 26.0 - i * 3.0)
+	_compute_bound()
+
+
+func _compute_bound() -> void:
+	bound_r = 0.0
+	for c in circles:
+		bound_r = maxf(bound_r, Vector2(c.x, c.y).length() + c.z)
 
 
 func _ready() -> void:
 	add_to_group("obstacles")
+	_compute_bound()
 
 
 func _process(delta: float) -> void:
 	if kind == Kind.VALVE:
 		_update_valve()
-		queue_redraw()
+		if Cull.near_camera(self, 400.0):
+			queue_redraw()
 		return
 	if kind != Kind.DRIFTER:
 		return
@@ -146,12 +159,22 @@ func _process(delta: float) -> void:
 
 ## Returns pos pushed out of every obstacle circle. for_cell = true skips drifters.
 static func push_out(tree: SceneTree, pos: Vector2, radius: float, for_cell: bool = false) -> Vector2:
-	var obstacles := tree.get_nodes_in_group("obstacles")
+	var frame := Engine.get_process_frames()
+	if frame != _cache_frame:
+		_cache_frame = frame
+		_cache.clear()
+		for n in tree.get_nodes_in_group("obstacles"):
+			var o := n as Obstacle
+			if o != null:
+				_cache.append(o)
 	for _pass in 2:
-		for o in obstacles:
-			var ob := o as Obstacle
-			if ob == null or (for_cell and not ob.blocks_cells):
+		for ob in _cache:
+			if for_cell and not ob.blocks_cells:
 				continue
+			var d := pos - ob.global_position
+			var lim := ob.bound_r + radius
+			if d.length_squared() > lim * lim:
+				continue  # too far away to touch
 			pos = ob.resolve(pos, radius)
 	return pos
 

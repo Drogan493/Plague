@@ -442,7 +442,8 @@ func _process(delta: float) -> void:
 			_show_hint("The exit is sealed - infect %d more cells to open it" % (required_infections - infected_count), 3.0)
 			SFX.play("exit_sealed", -3.0)
 
-	queue_redraw()
+	if player.position.x > world.end.x - 1100.0:  # the exit is the only thing drawn here, so only animate it up close
+		queue_redraw()
 
 
 # --- Exit drawing (the rest of the scenery lives in its own nodes) --------------

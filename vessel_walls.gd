@@ -16,6 +16,8 @@ var breath_period := 4.5
 var time := 0.0
 var cam_x := 0.0
 var breath_off := 0.0
+var half_view := 700.0  # how far either side of the camera to draw
+var _line_cache := {}  # lines already built during this draw (several bands share the same edges)
 
 
 func _ready() -> void:
@@ -27,6 +29,7 @@ func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_2d()
 	if camera:
 		cam_x = camera.get_screen_center_position().x
+		half_view = get_viewport_rect().size.x * 0.5 / camera.zoom.x + 120.0
 	queue_redraw()
 
 
@@ -42,6 +45,9 @@ func _wob(x: float) -> float:
 
 ## `scallop` > 0 makes the line bumpy (rounded folds with sharp grooves, receding away from the blood).
 func _line(x_lo: float, x_hi: float, edge_y: float, out: float, depth: float, wave: float = 0.0, scallop: float = 0.0) -> PackedVector2Array:
+	var key := Vector4(depth, wave, scallop, out)
+	if _line_cache.has(key):
+		return _line_cache[key]
 	var pts := PackedVector2Array()
 	var step := 8.0 if scallop > 0.0 else 40.0
 	var x := x_lo
@@ -49,12 +55,13 @@ func _line(x_lo: float, x_hi: float, edge_y: float, out: float, depth: float, wa
 		var d := depth + sin(x * 0.02 + depth) * wave + scallop * (1.0 - absf(sin(x * 0.045)))
 		pts.append(Vector2(x, edge_y + _wob(x) + out * d))
 		x += step
+	_line_cache[key] = pts
 	return pts
 
 
 func _band(x_lo: float, x_hi: float, edge_y: float, out: float, d0: float, d1: float, color: Color, s0: float = 0.0, s1: float = 0.0) -> void:
-	var a := _line(x_lo, x_hi, edge_y, out, d0, 0.0, s0)
-	var b := _line(x_lo, x_hi, edge_y, out, d1, 0.0, s1)
+	var a := _line(x_lo, x_hi, edge_y, out, d0, 0.0, s0).duplicate()  # copies: we reverse and join them below
+	var b := _line(x_lo, x_hi, edge_y, out, d1, 0.0, s1).duplicate()
 	b.reverse()
 	a.append_array(b)
 	draw_colored_polygon(a, color)
@@ -68,8 +75,9 @@ func _draw() -> void:
 func _draw_wall(top: bool) -> void:
 	var out := -1.0 if top else 1.0  # direction pointing away from the blood, into the wall
 	var edge_y := world.position.y if top else world.end.y
-	var x_lo := snappedf(cam_x - 900.0, 40.0)
-	var x_hi := cam_x + 900.0
+	var x_lo := snappedf(cam_x - half_view, 40.0)
+	var x_hi := cam_x + half_view
+	_line_cache.clear()
 
 	# When the lungs inflate the walls swell outward (never into the player)
 	breath_off = out * _breath() * 18.0 if breathing else 0.0

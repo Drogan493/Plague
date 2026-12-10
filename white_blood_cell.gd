@@ -1,8 +1,9 @@
 extends Node2D
 ## White blood cell. Wanders until it spots you, pauses for a moment ("!"), then hunts you down.
 ## You can outrun it with normal movement, and a dash easily leaves it behind.
+## Get far enough away and it loses sight of you: it heads to the last place it saw you ("?"), then gives up.
 
-enum State { WANDER, ALERT, CHASE }
+enum State { WANDER, ALERT, CHASE, SEARCH }
 
 const RADIUS := 38.0
 const WANDER_SPEED := 50.0
@@ -11,6 +12,8 @@ const ACCEL := 700.0
 const DETECT_RANGE := 380.0
 const LOSE_RANGE := 640.0
 const ALERT_TIME := 0.45
+const SEARCH_TIME := 2.5  # how long it keeps looking after losing you
+const SEARCH_SPEED_MULT := 0.55  # it hunts for you more slowly than it chases
 
 var state := State.WANDER
 var world_rect := Rect2()  # set by the level
@@ -19,6 +22,8 @@ var velocity := Vector2.ZERO
 var wander_dir := Vector2.RIGHT
 var wander_timer := 0.0
 var alert_timer := 0.0
+var search_timer := 0.0
+var last_seen := Vector2.ZERO  # where it last had you in sight
 var time := 0.0
 var phase := 0.0
 var player: VirusPlayer
@@ -69,9 +74,23 @@ func _physics_process(delta: float) -> void:
 			if alert_timer <= 0.0:
 				state = State.CHASE
 		State.CHASE:
-			desired = global_position.direction_to(player.global_position) * chase_speed
-			if dist > lose_range:
+			last_seen = player.global_position
+			desired = global_position.direction_to(last_seen) * chase_speed
+			if dist > lose_range:  # too far away: it loses sight of you
+				state = State.SEARCH
+				search_timer = SEARCH_TIME
+		State.SEARCH:
+			search_timer -= delta
+			var to_spot := last_seen - global_position
+			if to_spot.length() > 20.0:
+				desired = to_spot.normalized() * chase_speed * SEARCH_SPEED_MULT
+			if dist < detect_range:  # spotted you again
+				state = State.ALERT
+				alert_timer = alert_time
+				SFX.play_at("wbc_alert", global_position, 900.0, -2.0)
+			elif search_timer <= 0.0:
 				state = State.WANDER
+				wander_timer = 0.0
 
 	velocity = velocity.move_toward(desired, ACCEL * delta)
 
@@ -96,7 +115,8 @@ func _physics_process(delta: float) -> void:
 	if target_alive and dist < RADIUS * 0.85 + VirusPlayer.RADIUS * 0.6:
 		player.die()
 
-	queue_redraw()
+	if Cull.near_camera(self, 200.0):
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -132,6 +152,13 @@ func _draw() -> void:
 	for i in 3:
 		var a := time * 0.5 + phase + i * TAU / 3.0
 		draw_circle(Vector2(cos(a), sin(a)) * RADIUS * 0.28, RADIUS * 0.26, Color(0.45, 0.4, 0.78))
+
+	# "?" while it's looking for you
+	if state == State.SEARCH:
+		var col := Color(0.6, 0.85, 1.0)
+		draw_arc(Vector2(0, -RADIUS - 28), 8.0, PI, TAU + PI * 0.5, 14, col, 5.0)
+		draw_line(Vector2(0, -RADIUS - 20), Vector2(0, -RADIUS - 15), col, 5.0)
+		draw_circle(Vector2(0, -RADIUS - 6), 3.5, col)
 
 	# "!" when it has spotted you
 	if state == State.ALERT:

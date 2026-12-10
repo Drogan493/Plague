@@ -52,20 +52,19 @@ func _process(delta: float) -> void:
 		cam = camera.get_screen_center_position()
 		position = cam * (1.0 - factor)
 
-	for i in items.size():
-		var it := items[i]
-		it.x += speed * delta * (it.z / size_max)
-		if it.x > hi:
-			it.x = lo
-		items[i] = it
 	queue_redraw()
 
 
 func _draw() -> void:
 	var half_w := get_viewport_rect().size.x * 0.5 + 150.0
-	for it in items:
-		if absf(it.x - factor * cam.x) > half_w + it.z * 2.5:
+	var span := hi - lo
+	var center_x := factor * cam.x
+	for base in items:
+		# Drift along with the flow, wrapping round at the far end
+		var x := lo + fposmod(base.x - lo + speed * time * (base.z / size_max), span)
+		if absf(x - center_x) > half_w + base.z * 2.5:
 			continue  # off screen
+		var it := Vector4(x, base.y, base.z, base.w)
 		var p := Vector2(it.x, it.y)
 		match kind:
 			Kind.BLUR:
@@ -96,7 +95,7 @@ func _draw() -> void:
 				var a := color.a
 				AlveoliArt.draw_stalk(self, p, p + Vector2.from_angle(it.w * 3.0) * it.z * 1.8, it.z * 0.2, a)
 				draw_circle(p, it.z * 1.5, Color(0.9, 0.55, 0.5, a * 0.18))  # soft halo
-				AlveoliArt.draw_cluster(self, p, it.z, it.w, a)
+				AlveoliArt.draw_cluster(self, p, it.z, it.w, a, true)  # lite: these are faded and far away
 
 
 ## Flat, outlined cartoon cells. Which one it is comes from the item's phase.

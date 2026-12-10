@@ -55,7 +55,8 @@ func _process(delta: float) -> void:
 		infect_anim = minf(infect_anim + delta * 2.0, 1.0)
 		pop = maxf(pop - delta * 3.0, 0.0)
 
-	queue_redraw()
+	if Cull.near_camera(self, radius + 100.0):
+		queue_redraw()
 
 
 func _infect() -> void:
